@@ -122,6 +122,7 @@ enum TemplateImageName: String, CaseIterable {
     case videoIcon = "video_icon"
     case infoMessage = "info_message"
     case kpiInfo = "kpi_info"
+    case arrowDownCircle = "arrow_down_circle"
     case snackImage = "snack_image"
     case mealImage = "meal_image"
     case clockIcon = "clock_icon"

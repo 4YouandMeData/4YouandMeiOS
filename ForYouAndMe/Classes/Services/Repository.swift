@@ -118,6 +118,8 @@ protocol Repository: AnyObject {
     func sendSpyroResults(results: [String: Any]) -> Single<()>
     // User
     var currentUser: User? { get }
+    /// FUAM-4568: this device recorded a completed task that has not expired yet (empty Feed state A).
+    var hasActiveFeedCompletion: Bool { get }
     func refreshUser() -> Single<User>
     /// PATCHes the device timezone when it differs from the cached user's; errors are swallowed (FUAM-4535)
     func syncUserTimeZoneIfNeeded() -> Single<Void>

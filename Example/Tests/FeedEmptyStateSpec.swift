@@ -1,0 +1,290 @@
+//
+//  FeedEmptyStateSpec.swift
+//  ForYouAndMe_Tests
+//
+//  FUAM-4568 (FUAM-4124): the empty-Feed element. Covers the local completion store (spec L8-L11,
+//  user scoping, logout), the repository choke points that feed it (only successful completions
+//  count, skips never do) and the optional-string handling (blank title/body show the key name,
+//  blank refresh hides the row).
+//
+
+import Quick
+import Nimble
+import RxSwift
+@testable import ForYouAndMe
+
+class FeedEmptyStateSpec: QuickSpec {
+    override class func spec() {
+
+        var defaults: UserDefaults!
+        var suiteName: String!
+        var now: Date!
+        var userId: String?
+
+        func makeStore() -> FeedCompletionStore {
+            return FeedCompletionStore(defaults: defaults, userId: { userId }, now: { now })
+        }
+
+        beforeEach {
+            suiteName = "FeedEmptyStateSpec.\(UUID().uuidString)"
+            defaults = UserDefaults(suiteName: suiteName)
+            now = Date(timeIntervalSince1970: 1_800_000_000)
+            userId = "user-1"
+        }
+
+        afterEach {
+            defaults.removePersistentDomain(forName: suiteName)
+        }
+
+        describe("FeedCompletionStore") {
+
+            it("L8: a completion whose expiry is in the future gives state A") {
+                let store = makeStore()
+                store.record(taskId: "t1", expiresAt: now.addingTimeInterval(60))
+                expect(store.hasActiveCompletion).to(beTrue())
+                expect(FeedEmptyState(hasActiveCompletion: store.hasActiveCompletion)).to(equal(.allCaughtUp))
+            }
+
+            it("L9: only expired completions give state B and are pruned") {
+                let store = makeStore()
+                store.record(taskId: "t1", expiresAt: now.addingTimeInterval(60))
+                store.record(taskId: "t2", expiresAt: now.addingTimeInterval(120))
+                now = now.addingTimeInterval(120)
+                expect(store.hasActiveCompletion).to(beFalse())
+                expect(store.storedEntries).to(beEmpty())
+            }
+
+            it("prunes only the expired entries on read") {
+                let store = makeStore()
+                store.record(taskId: "t1", expiresAt: now.addingTimeInterval(60))
+                store.record(taskId: "t2", expiresAt: now.addingTimeInterval(600))
+                now = now.addingTimeInterval(60)
+                expect(store.hasActiveCompletion).to(beTrue())
+                expect(store.storedEntries.map { $0.taskId }).to(equal(["t2"]))
+            }
+
+            it("L10: an empty store (first launch) gives state B") {
+                expect(makeStore().hasActiveCompletion).to(beFalse())
+                expect(FeedEmptyState(hasActiveCompletion: false)).to(equal(.nothingYet))
+            }
+
+            it("persists across instances (app restart)") {
+                makeStore().record(taskId: "t1", expiresAt: now.addingTimeInterval(60))
+                expect(makeStore().hasActiveCompletion).to(beTrue())
+            }
+
+            it("ignores entries of another user, and a new user's record replaces them") {
+                let store = makeStore()
+                store.record(taskId: "t1", expiresAt: now.addingTimeInterval(60))
+                userId = "user-2"
+                expect(store.hasActiveCompletion).to(beFalse())
+                store.record(taskId: "t9", expiresAt: now.addingTimeInterval(60))
+                userId = "user-1"
+                expect(store.hasActiveCompletion).to(beFalse())
+            }
+
+            it("reads false without a user, keeping the stored entries") {
+                let store = makeStore()
+                store.record(taskId: "t1", expiresAt: now.addingTimeInterval(60))
+                userId = nil
+                expect(store.hasActiveCompletion).to(beFalse())
+                store.record(taskId: "t2", expiresAt: now.addingTimeInterval(60))
+                userId = "user-1"
+                expect(store.hasActiveCompletion).to(beTrue())
+                expect(store.storedEntries.map { $0.taskId }).to(equal(["t1"]))
+            }
+
+            it("clear() forgets everything") {
+                let store = makeStore()
+                store.record(taskId: "t1", expiresAt: now.addingTimeInterval(60))
+                store.clear()
+                expect(store.hasActiveCompletion).to(beFalse())
+            }
+
+            it("records a completion only for a task whose expiry was seen in a fetch") {
+                guard let feed = makeTaskFeed(id: "t1", to: now.addingTimeInterval(60)) else {
+                    fail("Stub feed failed to decode")
+                    return
+                }
+                let store = makeStore()
+                store.recordCompletion(taskId: "foodEntry")
+                expect(store.storedEntries).to(beEmpty())
+                store.remember(feeds: [feed])
+                store.recordCompletion(taskId: "t1")
+                expect(store.storedEntries).to(equal([FeedCompletionStore.Entry(taskId: "t1", expiresAt: feed.toDate)]))
+            }
+        }
+
+        describe("RepositoryImpl completion choke points") {
+            var api: FakeApiGateway!
+            var repository: RepositoryImpl!
+            var store: FeedCompletionStore!
+            let disposeBag = DisposeBag()
+
+            beforeEach {
+                api = FakeApiGateway()
+                repository = RepositoryImpl(api: api, storage: CompletionFakeStorage(), notificationService: CompletionFakeNotifications(),
+                                            analyticsService: CompletionFakeAnalytics(), showDefaultUserInfo: false,
+                                            appleWatchAlternativeIntegrations: [])
+                // Real clock: the fixtures' `to` is relative to now.
+                store = FeedCompletionStore(defaults: defaults, userId: { userId })
+                repository.feedCompletionStore = store
+                guard let task = makeTaskFeed(id: "t1", to: Date().addingTimeInterval(3600)) else {
+                    fail("Stub feed failed to decode")
+                    return
+                }
+                store.remember(feeds: [task])
+            }
+
+            it("records a successful task result") {
+                var done = false
+                repository.sendTaskResult(taskId: "t1", taskResult: TaskNetworkResult(data: [:], attachedFile: nil))
+                    .subscribe(onSuccess: { done = true }).disposed(by: disposeBag)
+                expect(done).toEventually(beTrue())
+                expect(repository.hasActiveFeedCompletion).to(beTrue())
+            }
+
+            it("records a successful survey result") {
+                var done = false
+                repository.sendSurveyTaskResult(surveyTaskId: "t1", results: [])
+                    .subscribe(onSuccess: { done = true }).disposed(by: disposeBag)
+                expect(done).toEventually(beTrue())
+                expect(repository.hasActiveFeedCompletion).to(beTrue())
+            }
+
+            it("records a successful quick activity result") {
+                var done = false
+                let option = QuickActivityOption(id: "o1", type: "quick_activity_option", label: "x", image: nil, selectedImage: nil)
+                repository.sendQuickActivityResult(quickActivityTaskId: "t1", quickActivityOption: option, optionalFlag: false)
+                    .subscribe(onSuccess: { _ in done = true }).disposed(by: disposeBag)
+                expect(done).toEventually(beTrue())
+                expect(repository.hasActiveFeedCompletion).to(beTrue())
+            }
+
+            it("L11: a skipped task does not count") {
+                var done = false
+                repository.sendSkipTask(taskId: "t1")
+                    .subscribe(onSuccess: { done = true }).disposed(by: disposeBag)
+                expect(done).toEventually(beTrue())
+                expect(api.requestLog).to(equal(["sendSkipTask"]))
+                expect(repository.hasActiveFeedCompletion).to(beFalse())
+            }
+
+            it("does not record when the backend rejects the result") {
+                api.taskSendError = FakeApiError.scriptedFailure
+                var failed = false
+                repository.sendTaskResult(taskId: "t1", taskResult: TaskNetworkResult(data: [:], attachedFile: nil))
+                    .subscribe(onSuccess: {}, onFailure: { _ in failed = true }).disposed(by: disposeBag)
+                expect(failed).toEventually(beTrue())
+                expect(repository.hasActiveFeedCompletion).to(beFalse())
+            }
+
+            it("forgets completions on logout") {
+                store.record(taskId: "t1", expiresAt: Date().addingTimeInterval(3600))
+                repository.kpiWidgetStore = { nil }
+                repository.logOut()
+                expect(repository.hasActiveFeedCompletion).to(beFalse())
+            }
+        }
+
+        describe("FeedEmptyState strings") {
+            var savedMap: FullStringMap!
+
+            beforeEach { savedMap = StringsProvider.fullStringMap }
+            afterEach { StringsProvider.initialize(withFullStringMap: savedMap, requiredStringMap: requiredMap(from: savedMap)) }
+
+            func setStrings(_ strings: [StringKey: String]) {
+                StringsProvider.initialize(withFullStringMap: [:], requiredStringMap: strings)
+            }
+
+            it("uses the state's keys, title uppercased") {
+                setStrings([.tabFeedCompletedTitle: "All caught up", .tabFeedCompletedSubtitle: "Body A",
+                            .tabFeedCompletedRefresh: "Pull A", .tabFeedEmptyTitle: "Nothing yet",
+                            .tabFeedEmptySubtitle: "Body B", .tabFeedEmptyRefresh: "Pull B"])
+                expect(FeedEmptyState.allCaughtUp.title).to(equal("ALL CAUGHT UP"))
+                expect(FeedEmptyState.allCaughtUp.body).to(equal("Body A"))
+                expect(FeedEmptyState.allCaughtUp.refresh).to(equal("Pull A"))
+                expect(FeedEmptyState.nothingYet.title).to(equal("NOTHING YET"))
+                expect(FeedEmptyState.nothingYet.body).to(equal("Body B"))
+                expect(FeedEmptyState.nothingYet.refresh).to(equal("Pull B"))
+            }
+
+            it("L5: missing title and body render the key names; missing refresh hides the row (L3)") {
+                setStrings([:])
+                expect(FeedEmptyState.nothingYet.title).to(equal("TAB_FEED_EMPTY_TITLE"))
+                expect(FeedEmptyState.nothingYet.body).to(equal("TAB_FEED_EMPTY_SUBTITLE"))
+                expect(FeedEmptyState.nothingYet.refresh).to(beNil())
+                expect(FeedEmptyState.allCaughtUp.title).to(equal("TAB_FEED_COMPLETED_TITLE"))
+                expect(FeedEmptyState.allCaughtUp.body).to(equal("TAB_FEED_COMPLETED_SUBTITLE"))
+                expect(FeedEmptyState.allCaughtUp.refresh).to(beNil())
+            }
+
+            it("keeps the six keys out of the CheckGlobalStrings diagnostic") {
+                let keys: Set<StringKey> = [.tabFeedEmptyTitle, .tabFeedEmptySubtitle, .tabFeedEmptyRefresh,
+                                            .tabFeedCompletedTitle, .tabFeedCompletedSubtitle, .tabFeedCompletedRefresh]
+                expect(keys.isSubset(of: Mapper.optionalStringKeys)).to(beTrue())
+            }
+
+            it("uses the study's font family, bold for the title") {
+                let family = FontPalette.baseFont(forStyle: .paragraphBold).familyName
+                let title = FeedEmptyStateView.font(size: 15, bold: true)
+                let body = FeedEmptyStateView.font(size: 12, bold: false)
+                expect(title.familyName).to(equal(family))
+                expect(body.familyName).to(equal(family))
+                expect(title.fontDescriptor.symbolicTraits.contains(.traitBold)).to(beTrue())
+                expect(weight(of: title)).to(beGreaterThan(weight(of: body)))
+            }
+
+            it("L4: blank or whitespace strings count as missing") {
+                setStrings([.tabFeedEmptyTitle: " ", .tabFeedEmptySubtitle: "\n", .tabFeedEmptyRefresh: "  \t "])
+                expect(FeedEmptyState.nothingYet.title).to(equal("TAB_FEED_EMPTY_TITLE"))
+                expect(FeedEmptyState.nothingYet.body).to(equal("TAB_FEED_EMPTY_SUBTITLE"))
+                expect(FeedEmptyState.nothingYet.refresh).to(beNil())
+            }
+        }
+    }
+}
+
+/// `StringsProvider` keeps its required map private; rebuild it from the full map on restore.
+private func requiredMap(from fullMap: FullStringMap) -> RequiredStringMap {
+    var result: RequiredStringMap = [:]
+    for (key, value) in fullMap {
+        if let stringKey = StringKey(rawValue: key) { result[stringKey] = value }
+    }
+    return result
+}
+
+private func weight(of font: UIFont) -> CGFloat {
+    let traits = font.fontDescriptor.object(forKey: .traits) as? [UIFontDescriptor.TraitKey: Any]
+    return traits?[.weight] as? CGFloat ?? 0
+}
+
+private func makeTaskFeed(id: String, to: Date) -> Feed? {
+    let isoFormatter = ISO8601DateFormatter()
+    isoFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    let json = """
+    {
+        "id": "\(id)",
+        "type": "feed",
+        "from": "\(isoFormatter.string(from: to.addingTimeInterval(-3600)))",
+        "to": "\(isoFormatter.string(from: to))",
+        "schedulable": { "id": "qa_\(id)", "type": "quick_activity", "quick_activity_options": [] }
+    }
+    """
+    return try? JSONDecoder().decode(Feed.self, from: Data(json.utf8))
+}
+
+private final class CompletionFakeStorage: RepositoryStorage {
+    var globalConfig: GlobalConfig?
+    var user: User?
+    var infoMessages: [MessageInfo]?
+    var feedbackList: [String: [EmojiItem]] = [:]
+}
+
+private final class CompletionFakeNotifications: NotificationService {
+    func getRegistrationToken() -> Single<String?> { .just(nil) }
+}
+
+private final class CompletionFakeAnalytics: AnalyticsService {
+    func track(event: AnalyticsEvent) {}
+}

@@ -216,6 +216,9 @@ extension FeedViewController: FeedListManagerDelegate {
     var presenter: UIViewController { self }
     
     func handleEmptyList(show: Bool) {
+        if show {
+            self.emptyView.display(state: FeedEmptyState(hasActiveCompletion: self.repository.hasActiveFeedCompletion))
+        }
         self.tableView.backgroundView = show ? self.emptyView : nil
     }
     

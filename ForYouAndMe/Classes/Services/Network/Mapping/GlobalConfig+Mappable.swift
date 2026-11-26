@@ -31,7 +31,10 @@ extension Mapper {
     // ImagePalette.checkImageAvailability() optionalImages set.
     // .emojiNoneLabel — opt-in caption for the emoji picker's "no emoji" option; when unset
     // the option shows the icon alone, which is the intended default.
-    static let optionalStringKeys: Set<StringKey> = [.emojiNoneLabel]
+    // FUAM-4568: the six empty-Feed keys; a blank title/body shows the key name, a blank refresh hides its row.
+    static let optionalStringKeys: Set<StringKey> = [.emojiNoneLabel,
+                                                     .tabFeedEmptyTitle, .tabFeedEmptySubtitle, .tabFeedEmptyRefresh,
+                                                     .tabFeedCompletedTitle, .tabFeedCompletedSubtitle, .tabFeedCompletedRefresh]
 
     func from(_ field: String) throws -> ColorMap {
         let dict: [String: String] = try self.from(field)

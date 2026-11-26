@@ -3248,6 +3248,7 @@
 		FA5BC0C39B4FE10F51FB0920C6D75711 /* ORKCountdownStep.h in Headers */ = {isa = PBXBuildFile; fileRef = 6B2F8A31491183C3B5704C5B24768E91 /* ORKCountdownStep.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		FA750409F0DF85233F05431D0C63BEE7 /* Services.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DA3F9C85BF04DC12B0694D59FF1EE2C /* Services.swift */; };
 		F9047CD49132632C032C12A5D55DF36C /* KpiWidgetStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9ABE63A77A6711315AC5373475F9957 /* KpiWidgetStore.swift */; };
+		C3E435007553363151D3D6FB /* FeedCompletionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9DC5C2813D065A6803F9F5D /* FeedCompletionStore.swift */; };
 		FA842EC28D37FCFC3176AF5121D73A64 /* ja.lproj in Resources */ = {isa = PBXBuildFile; fileRef = 83D292FAF6E1570DDAF139BF149551DA /* ja.lproj */; };
 		FAB6723A334CFBC02D3812D5E12014A7 /* ORKShoulderRangeOfMotionStep.m in Sources */ = {isa = PBXBuildFile; fileRef = 69A55E63DFA2AADD4C67D13E2C1E3331 /* ORKShoulderRangeOfMotionStep.m */; settings = {COMPILER_FLAGS = "-w -Xanalyzer -analyzer-disable-all-checks"; }; };
 		FAB703884AC7E3E527AB50FB9001276B /* WebSocketRequest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81826007E0966856F322402551B52A79 /* WebSocketRequest.swift */; };
@@ -6274,6 +6275,7 @@
 		8D97590E370DA3BBD7C2D03AE06D8636 /* mach_excServer.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; name = mach_excServer.h; path = Sources/CwlMachBadInstructionHandler/mach_excServer.h; sourceTree = "<group>"; };
 		8DA3F9C85BF04DC12B0694D59FF1EE2C /* Services.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Services.swift; sourceTree = "<group>"; };
 		C9ABE63A77A6711315AC5373475F9957 /* KpiWidgetStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = KpiWidgetStore.swift; sourceTree = "<group>"; };
+		C9DC5C2813D065A6803F9F5D /* FeedCompletionStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FeedCompletionStore.swift; sourceTree = "<group>"; };
 		8E163A4947FFA3FF201F81E12C52250F /* CwlPreconditionTesting-dummy.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = "CwlPreconditionTesting-dummy.m"; sourceTree = "<group>"; };
 		8E1FEA2E36152DAA98C0329B01ECB4A1 /* OverlayBlend_GLES.fsh */ = {isa = PBXFileReference; includeInIndex = 1; name = OverlayBlend_GLES.fsh; path = framework/Source/Operations/Shaders/OverlayBlend_GLES.fsh; sourceTree = "<group>"; };
 		8E201800D29CF77D562CB1BF97B06E91 /* NimbleXCTestHandler.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = NimbleXCTestHandler.swift; path = Sources/Nimble/Adapters/NimbleXCTestHandler.swift; sourceTree = "<group>"; };
@@ -9924,6 +9926,7 @@
 				CD1643FD74F4C728D81995C0159B506B /* RepositoryImpl.swift */,
 				8DA3F9C85BF04DC12B0694D59FF1EE2C /* Services.swift */,
 				C9ABE63A77A6711315AC5373475F9957 /* KpiWidgetStore.swift */,
+				C9DC5C2813D065A6803F9F5D /* FeedCompletionStore.swift */,
 				628528EB31E157B5B981726239CB98CF /* TerraManager.swift */,
 				78891857F0F16A349F2F76F654ED8CBF /* TerraService.swift */,
 				0E0F3679FFB53DA6D31F05457BDB5F67 /* Analytics */,
@@ -17471,6 +17474,7 @@
 				9B5D6CE81182763F3509CD7EF1C0FED5 /* ServerErrors.swift in Sources */,
 				FA750409F0DF85233F05431D0C63BEE7 /* Services.swift in Sources */,
 				F9047CD49132632C032C12A5D55DF36C /* KpiWidgetStore.swift in Sources */,
+				C3E435007553363151D3D6FB /* FeedCompletionStore.swift in Sources */,
 				360C0B921528D5134CC442D7D240EE4A /* SetupLaterViewController.swift in Sources */,
 				7019C4B062ACB9508F90B1C3910CE086 /* SignalProducer+ModelMapper.swift in Sources */,
 				80F08B17D9DE9B1EFB71C169D65338A9 /* SignalProducerAvailability.swift in Sources */,

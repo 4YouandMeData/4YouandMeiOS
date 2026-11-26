@@ -31,6 +31,8 @@ class RepositoryImpl {
     private let appleWatchAlternativeIntegrations: [Integration]
     /// FUAM-4315: the KPI store reset on logout; injectable so a spec can observe it.
     var kpiWidgetStore: () -> KpiWidgetStore? = { Services.shared.kpiWidgetStore }
+    /// FUAM-4568: local record of completed tasks behind the empty-Feed state; settable for specs.
+    lazy var feedCompletionStore = FeedCompletionStore(userId: { [weak self] in self?.storage.user?.id })
     
     private let disposeBag = DisposeBag()
     
@@ -46,6 +48,9 @@ class RepositoryImpl {
         self.analyticsService = analyticsService
         self.showDefaultUserInfo = showDefaultUserInfo
         self.appleWatchAlternativeIntegrations = appleWatchAlternativeIntegrations
+        // FUAM-4568: create the store now; completions are recorded on the network thread, and a lazy
+        // var's first access is not thread-safe.
+        _ = self.feedCompletionStore
     }
     
     // MARK: - Private Methods
@@ -124,6 +129,8 @@ extension RepositoryImpl: Repository {
         self.api.logOut()
         // FUAM-4315: the KPI card is in-memory only; drop it so the next participant never sees it.
         self.kpiWidgetStore()?.reset()
+        // FUAM-4568: the next participant must not inherit "all caught up".
+        self.feedCompletionStore.clear()
         #if SENSORKIT
         (Services.shared.sensorKitService as? SensorKitManager)?.refreshRecordingBasedOnClearance()
         #endif
@@ -370,6 +377,7 @@ extension RepositoryImpl: Repository {
                 }
                 print("[getFeeds] total=\(feeds.count) quickActivities=\(qa) activities=\(activities) surveys=\(surveys) notifiables=\(notifiables) other=\(other)")
             })
+            .do(onSuccess: { [weak self] feeds in self?.feedCompletionStore.remember(feeds: feeds) })
             .handleError()
     }
     
@@ -388,11 +396,13 @@ extension RepositoryImpl: Repository {
     func getTasks(fetchMode: FetchMode) -> Single<[Feed]> {
         return self.api.send(request: ApiRequest(serviceRequest: .getTasks(paginationInfo: fetchMode.paginationInfo)))
             .map { (items: ExcludeInvalid<Feed>) in items.wrappedValue }
+            .do(onSuccess: { [weak self] feeds in self?.feedCompletionStore.remember(feeds: feeds) })
             .handleError()
     }
     
     func getTask(taskId: String) -> Single<Feed> {
         return self.api.send(request: ApiRequest(serviceRequest: .getTask(taskId: taskId)))
+            .do(onSuccess: { [weak self] feed in self?.feedCompletionStore.remember(feeds: [feed]) })
             .handleError()
     }
     
@@ -412,6 +422,7 @@ extension RepositoryImpl: Repository {
                 return .error(error)
             }
             .handleError()
+            .do(onSuccess: { [weak self] _ in self?.feedCompletionStore.recordCompletion(taskId: quickActivityTaskId) })
     }
 
     func sendTaskResult(taskId: String, taskResult: TaskNetworkResult) -> Single<()> {
@@ -424,7 +435,9 @@ extension RepositoryImpl: Repository {
                 .handleError()
             }
         }
+        // FUAM-4568: one of the three task-completion choke points; recorded only once the backend accepted it.
         return sendRequest
+            .do(onSuccess: { [weak self] in self?.feedCompletionStore.recordCompletion(taskId: taskId) })
     }
     
     func sendSkipTask(taskId: String) -> Single<()> {
@@ -536,6 +549,10 @@ extension RepositoryImpl: Repository {
         self.storage.user
     }
     
+    var hasActiveFeedCompletion: Bool {
+        self.feedCompletionStore.hasActiveCompletion
+    }
+    
     func refreshUser() -> Single<User> {
         return self.api.send(request: ApiRequest(serviceRequest: .getUser))
             .handleError()
@@ -618,6 +635,7 @@ extension RepositoryImpl: Repository {
     func sendSurveyTaskResult(surveyTaskId: String, results: [SurveyResult]) -> Single<()> {
         return self.api.send(request: ApiRequest(serviceRequest: .sendSurveyTaskResultData(surveyTaskId: surveyTaskId, results: results)))
             .handleError()
+            .do(onSuccess: { [weak self] in self?.feedCompletionStore.recordCompletion(taskId: surveyTaskId) })
     }
     
     // MARK: - Device Data

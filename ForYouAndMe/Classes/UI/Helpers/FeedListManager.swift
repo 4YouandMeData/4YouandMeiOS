@@ -858,6 +858,7 @@ extension FeedListManager: UITableViewDataSource {
                 assertionFailure("FeedEmptyTableViewCell not registered")
                 return UITableViewCell()
             }
+            cell.display(state: FeedEmptyState(hasActiveCompletion: self.repository.hasActiveFeedCompletion))
             return cell
         } else if let quickActivitySection = section as? QuickActivitySection {
             

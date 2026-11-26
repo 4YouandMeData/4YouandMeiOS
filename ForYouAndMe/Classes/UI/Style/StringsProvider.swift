@@ -126,6 +126,11 @@ enum StringKey: String, CaseIterable, CodingKey {
     case tabStudyInfoTitle = "TAB_STUDY_INFO_TITLE"
     case tabFeedEmptyTitle = "TAB_FEED_EMPTY_TITLE"
     case tabFeedEmptySubtitle = "TAB_FEED_EMPTY_SUBTITLE"
+    // FUAM-4568: empty-Feed element. Optional: blank title/body render the key name, blank refresh hides its row.
+    case tabFeedEmptyRefresh = "TAB_FEED_EMPTY_REFRESH"
+    case tabFeedCompletedTitle = "TAB_FEED_COMPLETED_TITLE"
+    case tabFeedCompletedSubtitle = "TAB_FEED_COMPLETED_SUBTITLE"
+    case tabFeedCompletedRefresh = "TAB_FEED_COMPLETED_REFRESH"
     case tabTaskEmptyTitle = "TAB_TASK_EMPTY_TITLE"
     case tabTaskEmptySubtitle = "TAB_TASK_EMPTY_SUBTITLE"
     case tabTaskEmptyButton = "TAB_TASK_EMPTY_BUTTON"

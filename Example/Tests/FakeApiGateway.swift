@@ -55,6 +55,9 @@ final class FakeApiGateway: ApiGateway {
     /// FUAM-4535: `.sendUserTimeZone` fails with this error when set, else answers with the minimal user document.
     var userTimeZoneError: Error?
 
+    /// FUAM-4568: task-result, survey-result and skip sends fail with this error when set, else succeed.
+    var taskSendError: Error?
+
     /// FUAM-4535: ordered log of the timezone PATCH ("patch_time_zone") and widget GET ("get_kpi_widgets") calls.
     private(set) var requestLog: [String] = []
 
@@ -130,6 +133,11 @@ final class FakeApiGateway: ApiGateway {
                     return .error(error)
                 }
             }
+        case .sendTaskResultData, .sendSurveyTaskResultData, .sendSkipTask:
+            // FUAM-4568: completion and skip sends.
+            self.requestLog.append(String(describing: request.serviceRequest).components(separatedBy: "(").first ?? "")
+            if let error = self.taskSendError { return .error(error) }
+            return .just(())
         default:
             fatalError("FakeApiGateway: unexpected void send for \(request.serviceRequest)")
         }
@@ -165,6 +173,12 @@ final class FakeApiGateway: ApiGateway {
             .mapCodableJSONAPI(includeList: T.includeList, keyPath: T.keyPath)
     }
     func send<T: PlainDecodable, E: Mappable>(request: ApiRequest, errorType: E.Type) -> Single<T> {
-        fatalError("FakeApiGateway: unexpected PlainDecodable send for \(request.serviceRequest)")
+        // FUAM-4568: the quick-activity send; the repository tolerates an empty success body.
+        guard case .sendTaskResultData = request.serviceRequest else {
+            fatalError("FakeApiGateway: unexpected PlainDecodable send for \(request.serviceRequest)")
+        }
+        self.requestLog.append("sendTaskResultData")
+        if let error = self.taskSendError { return .error(error) }
+        return .error(ApiError.cannotParseData(pathUrl: "", request: request, statusCode: 200, responseBody: ""))
     }
 }
