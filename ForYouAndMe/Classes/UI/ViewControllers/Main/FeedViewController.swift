@@ -36,7 +36,8 @@ class FeedViewController: BaseViewController {
                                pullToRefresh: true,
                                isInfiniteScrollEnabled: true,
                                forceSabaFooterForTesting: self.forceSabaForTesting,
-                               kpiWidgetStore: self.kpiWidgetStore)
+                               kpiWidgetStore: self.kpiWidgetStore,
+                               showsEmptyStateRow: true)
     }()
     
     // FUAM-4315: KPI widgets, loaded once per local day independently of the feed (D2).
@@ -72,8 +73,6 @@ class FeedViewController: BaseViewController {
         tableView.separatorStyle = .none
         return tableView
     }()
-    
-    private lazy var emptyView = FeedEmptyView(withTopOffset: FeedTableViewHeader.height)
     
     init(kpiWidgetStore: KpiWidgetStore = Services.shared.kpiWidgetStore) {
         self.kpiWidgetStore = kpiWidgetStore
@@ -216,10 +215,7 @@ extension FeedViewController: FeedListManagerDelegate {
     var presenter: UIViewController { self }
     
     func handleEmptyList(show: Bool) {
-        if show {
-            self.emptyView.display(state: FeedEmptyState(hasActiveCompletion: self.repository.hasActiveFeedCompletion))
-        }
-        self.tableView.backgroundView = show ? self.emptyView : nil
+        // FUAM-4568: the empty Feed is an `EmptyFeedSection` row (FeedListManager `showsEmptyStateRow`).
     }
     
     func getDataProviderSingle(repository: Repository, fetchMode: FetchMode) -> Single<FeedContent> {

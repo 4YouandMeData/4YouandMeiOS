@@ -553,6 +553,10 @@ extension RepositoryImpl: Repository {
         self.feedCompletionStore.hasActiveCompletion
     }
     
+    func recordFeedTaskCompletion(taskId: String) {
+        self.feedCompletionStore.recordCompletion(taskId: taskId)
+    }
+    
     func refreshUser() -> Single<User> {
         return self.api.send(request: ApiRequest(serviceRequest: .getUser))
             .handleError()

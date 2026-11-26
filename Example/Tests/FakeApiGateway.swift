@@ -58,6 +58,9 @@ final class FakeApiGateway: ApiGateway {
     /// FUAM-4568: task-result, survey-result and skip sends fail with this error when set, else succeed.
     var taskSendError: Error?
 
+    /// FUAM-4568: JSON:API document `.getTask` answers with.
+    var taskDocument: Data?
+
     /// FUAM-4535: ordered log of the timezone PATCH ("patch_time_zone") and widget GET ("get_kpi_widgets") calls.
     private(set) var requestLog: [String] = []
 
@@ -99,6 +102,10 @@ final class FakeApiGateway: ApiGateway {
                 return .error(FakeApiError.scriptedFailure)
             }
             return .just(note)
+        case .getTask:
+            guard let document = self.taskDocument else { return .error(FakeApiError.scriptedFailure) }
+            return Single.just(Response(statusCode: 200, data: document))
+                .mapCodableJSONAPI(includeList: T.includeList, keyPath: T.keyPath)
         case .sendUserTimeZone(let timeZoneIdentifier):
             self.requestLog.append("patch_time_zone")
             if let error = self.userTimeZoneError { return .error(error) }

@@ -11,6 +11,7 @@
 import Quick
 import Nimble
 import RxSwift
+import Moya
 @testable import ForYouAndMe
 
 class FeedEmptyStateSpec: QuickSpec {
@@ -179,11 +180,108 @@ class FeedEmptyStateSpec: QuickSpec {
                 expect(repository.hasActiveFeedCompletion).to(beFalse())
             }
 
+            it("records a completion confirmed outside the sends (Camcog)") {
+                repository.recordFeedTaskCompletion(taskId: "t1")
+                expect(repository.hasActiveFeedCompletion).to(beTrue())
+            }
+
             it("forgets completions on logout") {
                 store.record(taskId: "t1", expiresAt: Date().addingTimeInterval(3600))
                 repository.kpiWidgetStore = { nil }
                 repository.logOut()
                 expect(repository.hasActiveFeedCompletion).to(beFalse())
+            }
+        }
+
+        describe("default store wiring (F5)") {
+            it("getTask fills the expiry, the stored user scopes it, sendTaskResult records it: state A") {
+                let api = FakeApiGateway()
+                let storage = CompletionFakeStorage()
+                let repository = RepositoryImpl(api: api, storage: storage, notificationService: CompletionFakeNotifications(),
+                                                analyticsService: CompletionFakeAnalytics(), showDefaultUserInfo: false,
+                                                appleWatchAlternativeIntegrations: [])
+                repository.feedCompletionStore.clear()
+                defer { repository.feedCompletionStore.clear() }
+                let userFixture = Single.just(Response(statusCode: 200, data: FakeApiGateway.userJSON(timeZone: "Europe/Rome")))
+                    .mapCodableJSONAPI(includeList: User.includeList, keyPath: User.keyPath) as Single<User>
+                _ = userFixture.subscribe(onSuccess: { storage.user = $0 })
+                expect(storage.user).toEventuallyNot(beNil())
+                api.taskDocument = taskDocument(id: "6030", to: Date().addingTimeInterval(3600))
+                expect(repository.hasActiveFeedCompletion).to(beFalse())
+
+                var fetched: Feed?
+                _ = repository.getTask(taskId: "6030").subscribe(onSuccess: { fetched = $0 })
+                expect(fetched?.id).toEventually(equal("6030"))
+                var sent = false
+                _ = repository.sendTaskResult(taskId: "6030", taskResult: TaskNetworkResult(data: [:], attachedFile: nil))
+                    .subscribe(onSuccess: { sent = true })
+                expect(sent).toEventually(beTrue())
+                expect(repository.hasActiveFeedCompletion).to(beTrue())
+                expect(FeedEmptyState(hasActiveCompletion: repository.hasActiveFeedCompletion)).to(equal(.allCaughtUp))
+            }
+        }
+
+        describe("Camcog completion (F1)") {
+            it("records the task on the web view's success, then completes") {
+                guard let task = makeTaskFeed(id: "cc1", to: Date().addingTimeInterval(3600)),
+                      let activity = try? JSONDecoder().decode(Activity.self, from: Data("""
+                      {"id": "a1", "type": "activity", "pages": [],
+                       "welcome_page": {"id": "p1", "type": "page", "title": "T", "body": "B"}}
+                      """.utf8)) else {
+                    fail("Stub task or activity failed to decode")
+                    return
+                }
+                let repository = MockRepository()
+                let navigator = AppNavigator(withRepository: repository, analytics: CompletionFakeAnalytics(),
+                                             deeplinkService: DeeplinkManager(), window: UIWindow())
+                var completed = false
+                let coordinator = CamcogSectionCoordinator(withTask: task, activity: activity,
+                                                           completionCallback: { completed = true },
+                                                           navigator: navigator, repository: repository)
+                coordinator.handleTaskCompleted()
+                expect(repository.recordedFeedTaskCompletions).to(equal(["cc1"]))
+                expect(completed).to(beTrue()) // no success page in the stub: straight to completion
+            }
+        }
+
+        describe("empty Feed as a row (F3)") {
+            func makeManager(showsEmptyStateRow: Bool) -> ListHarness {
+                let host = UIViewController()
+                let tableView = UITableView(frame: CGRect(x: 0, y: 0, width: 375, height: 600), style: .grouped)
+                host.view.addSubview(tableView)
+                let header = UIView(frame: CGRect(x: 0, y: 0, width: 375, height: 110))
+                header.autoSetDimension(.height, toSize: 110) // survives sizeHeaderToFit, as FeedTableViewHeader does
+                tableView.tableHeaderView = header
+                let delegate = EmptyDelegate(presenter: host)
+                let navigator = AppNavigator(withRepository: MockRepository(), analytics: CompletionFakeAnalytics(),
+                                             deeplinkService: DeeplinkManager(), window: UIWindow())
+                let manager = FeedListManager(repository: MockRepository(), navigator: navigator, tableView: tableView,
+                                              delegate: delegate, pageSize: 20, analytics: CompletionFakeAnalytics(),
+                                              showsEmptyStateRow: showsEmptyStateRow)
+                return ListHarness(manager: manager, tableView: tableView, delegateSpy: delegate)
+            }
+
+            it("Feed: one row filling the visible area below the header, no background empty view") {
+                let harness = makeManager(showsEmptyStateRow: true)
+                let (tableView, delegate) = (harness.tableView, harness.delegateSpy)
+                harness.manager.refreshItems()
+                expect(tableView.numberOfSections).toEventually(equal(1))
+                expect(delegate.emptyListCalls.last).to(equal(false))
+                tableView.reloadData() // FeedViewController.viewDidLayoutSubviews reloads after the header is sized
+                tableView.layoutIfNeeded()
+                // The visible area below the 110 pt header of a 600 pt table.
+                expect(tableView.rectForRow(at: IndexPath(row: 0, section: 0)).height).to(beCloseTo(490, within: 0.5))
+                // 24 pt side margins hold (a detached content view once let the element grow past the screen).
+                let cell = tableView.cellForRow(at: IndexPath(row: 0, section: 0))
+                expect(cell?.contentView.subviews.first?.frame.width).to(beCloseTo(375 - 48, within: 0.5))
+            }
+
+            it("Task tab (no flag): unchanged, no sections and the delegate's empty view") {
+                let harness = makeManager(showsEmptyStateRow: false)
+                let (tableView, delegate) = (harness.tableView, harness.delegateSpy)
+                harness.manager.refreshItems()
+                expect(delegate.emptyListCalls.last).toEventually(equal(true))
+                expect(tableView.numberOfSections).to(equal(0))
             }
         }
 
@@ -235,6 +333,21 @@ class FeedEmptyStateSpec: QuickSpec {
                 expect(weight(of: title)).to(beGreaterThan(weight(of: body)))
             }
 
+            it("F6: with a Helvetica study font the text is lighter than the bold title") {
+                guard let bold = UIFont(name: "Helvetica-Bold", size: 16) else {
+                    fail("Helvetica-Bold missing")
+                    return
+                }
+                FontPalette.initialize(withFontStyleMap: [.paragraphBold: FontStyleData(font: bold, lineSpacing: 5, uppercase: false)])
+                // The test host runs with no study font map (system-font path elsewhere in this spec).
+                defer { FontPalette.initialize(withFontStyleMap: [:]) }
+                let title = FeedEmptyStateView.font(size: 15, bold: true)
+                let body = FeedEmptyStateView.font(size: 12, bold: false)
+                expect(title.fontName).to(equal("Helvetica-Bold"))
+                expect(body.fontName).to(equal("Helvetica"))
+                expect(FeedEmptyStateView.weight(of: title)).to(beGreaterThan(FeedEmptyStateView.weight(of: body)))
+            }
+
             it("L4: blank or whitespace strings count as missing") {
                 setStrings([.tabFeedEmptyTitle: " ", .tabFeedEmptySubtitle: "\n", .tabFeedEmptyRefresh: "  \t "])
                 expect(FeedEmptyState.nothingYet.title).to(equal("TAB_FEED_EMPTY_TITLE"))
@@ -255,8 +368,39 @@ private func requiredMap(from fullMap: FullStringMap) -> RequiredStringMap {
 }
 
 private func weight(of font: UIFont) -> CGFloat {
-    let traits = font.fontDescriptor.object(forKey: .traits) as? [UIFontDescriptor.TraitKey: Any]
-    return traits?[.weight] as? CGFloat ?? 0
+    return FeedEmptyStateView.weight(of: font)
+}
+
+/// A one-task JSON:API document (the bundled TestGetTaskVideoDiary shape) with the given `to`.
+private func taskDocument(id: String, to: Date) -> Data {
+    let isoFormatter = ISO8601DateFormatter()
+    isoFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    return Data("""
+    {"data": {"id": "\(id)", "type": "task",
+              "attributes": {"from": "\(isoFormatter.string(from: to.addingTimeInterval(-7200)))",
+                             "to": "\(isoFormatter.string(from: to))"},
+              "relationships": {"schedulable": {"data": {"id": "qa9", "type": "quick_activity"}},
+                                "notifiable": {"data": null}}},
+     "included": [{"id": "qa9", "type": "quick_activity", "attributes": {},
+                   "relationships": {"quick_activity_options": {"data": []}}}]}
+    """.utf8)
+}
+
+private struct ListHarness {
+    let manager: FeedListManager
+    let tableView: UITableView
+    let delegateSpy: EmptyDelegate
+}
+
+private final class EmptyDelegate: FeedListManagerDelegate {
+    let presenter: UIViewController
+    private(set) var emptyListCalls: [Bool] = []
+    init(presenter: UIViewController) { self.presenter = presenter }
+    func handleEmptyList(show: Bool) { self.emptyListCalls.append(show) }
+    func getDataProviderSingle(repository: Repository, fetchMode: FetchMode) -> Single<FeedContent> {
+        return .just(FeedContent(withFeeds: [], kpiState: .idle))
+    }
+    func showError(error: Error) {}
 }
 
 private func makeTaskFeed(id: String, to: Date) -> Feed? {

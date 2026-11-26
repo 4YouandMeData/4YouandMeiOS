@@ -232,6 +232,7 @@ class FeedListManager: NSObject {
     
     // MARK: SABA gating + testing override
     private let isInfiniteScrollEnabled: Bool
+    private let showsEmptyStateRow: Bool
     private let forceSabaFooterForTesting: Bool
     private var isSabaEffective: Bool {
         // NOTE: enable SABA behavior when real SABA or when testing override is on
@@ -268,9 +269,20 @@ class FeedListManager: NSObject {
     // Use visible content when present
     private var sections: [FeedListSection] {
         // NOTE: Avoid lazy-var “mutating getter” issue by binding to var
-        if var v = self.visibleContent { return v.sections }
-        if var c = self.content { return c.sections }
-        return []
+        let sections: [FeedListSection]
+        if var v = self.visibleContent { sections = v.sections } else if var c = self.content { sections = c.sections } else { return [] }
+        // FUAM-4568: on the Feed the empty element is a row, so tall content scrolls instead of being clipped.
+        if sections.isEmpty, self.showsEmptyStateRow { return [EmptyFeedSection()] }
+        return sections
+    }
+    
+    /// FUAM-4568: the empty element alone fills the visible area below the table header, so it centres there.
+    private var emptyStateMinimumHeight: CGFloat {
+        guard self.sections.count == 1 else { return 0 }
+        let tableView = self.tableView
+        let used = (tableView.tableHeaderView?.frame.height ?? 0) + (tableView.tableFooterView?.frame.height ?? 0)
+            + tableView.adjustedContentInset.top + tableView.adjustedContentInset.bottom + tableView.safeAreaInsets.bottom
+        return max(0, tableView.bounds.height - used)
     }
     
 //    private var sections: [FeedListSection] { return self.content?.sections ?? [] }
@@ -297,7 +309,8 @@ class FeedListManager: NSObject {
          isInfiniteScrollEnabled: Bool = true,
          forceSabaFooterForTesting: Bool = false,
          kpiWidgetStore: KpiWidgetStore? = nil,
-         analytics: AnalyticsService? = nil) {
+         analytics: AnalyticsService? = nil,
+         showsEmptyStateRow: Bool = false) {
         
         self.repository = repository
         self.kpiWidgetStore = kpiWidgetStore
@@ -307,6 +320,7 @@ class FeedListManager: NSObject {
         self.analytics = analytics ?? Services.shared.analytics
         self.delegate = delegate
         self.isInfiniteScrollEnabled = isInfiniteScrollEnabled
+        self.showsEmptyStateRow = showsEmptyStateRow
         self.forceSabaFooterForTesting = forceSabaFooterForTesting
         self.pageSize = {
             if let pageSize = pageSize {
@@ -858,7 +872,8 @@ extension FeedListManager: UITableViewDataSource {
                 assertionFailure("FeedEmptyTableViewCell not registered")
                 return UITableViewCell()
             }
-            cell.display(state: FeedEmptyState(hasActiveCompletion: self.repository.hasActiveFeedCompletion))
+            cell.display(state: FeedEmptyState(hasActiveCompletion: self.repository.hasActiveFeedCompletion),
+                         minimumHeight: self.emptyStateMinimumHeight)
             return cell
         } else if let quickActivitySection = section as? QuickActivitySection {
             
@@ -1010,6 +1025,12 @@ extension FeedListManager: UITableViewDelegate {
         }
         cell.display(text: sectionText)
         return cell
+    }
+    
+    func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
+        // FUAM-4568: no grouped-style gap above the lone empty element, so its row height is exact.
+        return self.sections.count == 1 && self.sections[section] is EmptyFeedSection
+            ? CGFloat.leastNormalMagnitude : UITableView.automaticDimension
     }
     
     func tableView(_ tableView: UITableView, viewForFooterInSection section: Int) -> UIView? {

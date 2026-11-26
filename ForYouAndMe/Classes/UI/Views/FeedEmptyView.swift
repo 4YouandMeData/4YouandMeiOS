@@ -6,8 +6,7 @@
 //
 //  FUAM-4568 (FUAM-4124): the empty-Feed element, an empty state (not a feed card: no shadow, not
 //  selectable) with title, body and an optional pull-to-refresh row, in two states with their own
-//  study strings. `FeedEmptyView` centres it as the table background; `FeedEmptyTableViewCell`
-//  shows it below the KPI widget.
+//  study strings. `FeedEmptyTableViewCell` shows it as a Feed row, alone or below the KPI widget.
 //
 
 import UIKit
@@ -107,17 +106,37 @@ final class FeedEmptyStateView: UIView {
         }
     }
 
-    /// The study's `.paragraphBold` font at the design size, bold for the title, with capped Dynamic Type.
-    /// System font (no study font): explicit weights, bold and semibold as designed, since adding the bold
-    /// trait to a semibold system font yields a lighter face. Study font: its family, bold via the trait.
+    /// The design's bold title / semibold text at the design size, in the study's `.paragraphBold` family,
+    /// with capped Dynamic Type. System font (no study font): explicit weights. Study font: the family face
+    /// nearest bold for the title, and for the text the face nearest semibold among the lighter ones, so the
+    /// title stays heavier (Helvetica, which has no semibold: Helvetica-Bold title, Helvetica text).
     static func font(size: CGFloat, bold: Bool) -> UIFont {
-        var font = FontPalette.baseFont(forStyle: .paragraphBold).withSize(size)
-        if font.familyName == UIFont.systemFont(ofSize: size).familyName {
+        let base = FontPalette.baseFont(forStyle: .paragraphBold).withSize(size)
+        let font: UIFont
+        if base.familyName == UIFont.systemFont(ofSize: size).familyName {
             font = UIFont.systemFont(ofSize: size, weight: bold ? .bold : .semibold)
-        } else if bold, let descriptor = font.fontDescriptor.withSymbolicTraits(font.fontDescriptor.symbolicTraits.union(.traitBold)) {
-            font = UIFont(descriptor: descriptor, size: size)
+        } else {
+            font = self.studyFace(family: base.familyName, size: size, bold: bold) ?? base
         }
         return UIFontMetrics.default.scaledFont(for: font, maximumPointSize: size * self.maximumScale)
+    }
+
+    private static func studyFace(family: String, size: CGFloat, bold: Bool) -> UIFont? {
+        let faces = UIFont.fontNames(forFamilyName: family)
+            .compactMap { UIFont(name: $0, size: size) }
+            .filter { !$0.fontDescriptor.symbolicTraits.contains(.traitItalic) }
+        func nearest(_ target: UIFont.Weight, in candidates: [UIFont]) -> UIFont? {
+            return candidates.min { abs(self.weight(of: $0) - target.rawValue) < abs(self.weight(of: $1) - target.rawValue) }
+        }
+        guard let title = nearest(.bold, in: faces) else { return nil }
+        guard !bold else { return title }
+        return nearest(.semibold, in: faces.filter { self.weight(of: $0) < self.weight(of: title) }) ?? title
+    }
+
+    static func weight(of font: UIFont) -> CGFloat {
+        let traits = font.fontDescriptor.object(forKey: .traits) as? [UIFontDescriptor.TraitKey: Any]
+        if let weight = traits?[.weight] as? CGFloat { return weight }
+        return font.fontDescriptor.symbolicTraits.contains(.traitBold) ? UIFont.Weight.bold.rawValue : UIFont.Weight.regular.rawValue
     }
 
     /// `lineHeight` is the Figma ratio to the point size.
@@ -138,39 +157,5 @@ final class FeedEmptyStateView: UIView {
             .foregroundColor: ColorPalette.color(withType: color),
             .paragraphStyle: style
         ])
-    }
-}
-
-/// Table background for an empty Feed: the element vertically centred below the table header.
-class FeedEmptyView: UIView {
-
-    private let stateView = FeedEmptyStateView()
-
-    init(withTopOffset topOffset: CGFloat) {
-        super.init(frame: .zero)
-        // Backdrop unchanged from before FUAM-4568 (secondary_color), by decision; the list-row variant is clear.
-        self.backgroundColor = ColorPalette.color(withType: .secondary)
-
-        let availableArea = UIView()
-        self.addSubview(availableArea)
-        availableArea.autoPinEdgesToSuperviewEdges(with: UIEdgeInsets(top: topOffset, left: 0.0, bottom: 0.0, right: 0.0))
-
-        availableArea.addSubview(self.stateView)
-        self.stateView.autoPinEdge(toSuperviewEdge: .leading, withInset: 24.0)
-        self.stateView.autoPinEdge(toSuperviewEdge: .trailing, withInset: 24.0)
-        // Centred when it fits; a very tall element (long copy, large text) stays 24 below the header instead.
-        NSLayoutConstraint.autoSetPriority(.defaultHigh) {
-            self.stateView.autoAlignAxis(toSuperviewAxis: .horizontal)
-        }
-        self.stateView.autoPinEdge(toSuperviewEdge: .top, withInset: 24.0, relation: .greaterThanOrEqual)
-        self.display(state: .nothingYet)
-    }
-
-    required init?(coder aDecoder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    func display(state: FeedEmptyState) {
-        self.stateView.display(state: state)
     }
 }
