@@ -272,10 +272,7 @@ class FeedEmptyStateSpec: QuickSpec {
         describe("Camcog completion (F1)") {
             it("records the task on the web view's success, then completes") {
                 guard let task = makeTaskFeed(id: "cc1", to: Date().addingTimeInterval(3600)),
-                      let activity = try? JSONDecoder().decode(Activity.self, from: Data("""
-                      {"id": "a1", "type": "activity", "pages": [],
-                       "welcome_page": {"id": "p1", "type": "page", "title": "T", "body": "B"}}
-                      """.utf8)) else {
+                      let activity = makeCamcogActivity() else {
                     fail("Stub task or activity failed to decode")
                     return
                 }
@@ -292,10 +289,42 @@ class FeedEmptyStateSpec: QuickSpec {
             }
         }
 
+        describe("Camcog success with the real store (round 3, R2)") {
+            // The web view's success closure itself is not reachable here: ReactiveAuthWebViewController's init
+            // force-unwraps Services.shared, which the test host never wires (fatal error when tried, round 3).
+            it("the coordinator's success records the task fetched through getTask in the real store: state A") {
+                let api = FakeApiGateway()
+                let repository = RepositoryImpl(api: api, storage: CompletionFakeStorage(),
+                                                notificationService: CompletionFakeNotifications(),
+                                                analyticsService: CompletionFakeAnalytics(), showDefaultUserInfo: false,
+                                                appleWatchAlternativeIntegrations: [])
+                repository.feedCompletionStore = FeedCompletionStore(defaults: defaults, userId: { userId })
+                api.taskDocument = taskDocument(id: "cc1", to: Date().addingTimeInterval(3600))
+                var fetched: Feed?
+                _ = repository.getTask(taskId: "cc1").subscribe(onSuccess: { fetched = $0 })
+                expect(fetched?.id).toEventually(equal("cc1"))
+                guard let task = fetched, let activity = makeCamcogActivity() else {
+                    fail("Fetched task or stub activity missing")
+                    return
+                }
+                let navigator = AppNavigator(withRepository: repository, analytics: CompletionFakeAnalytics(),
+                                             deeplinkService: DeeplinkManager(), window: UIWindow())
+                var completed = false
+                let coordinator = CamcogSectionCoordinator(withTask: task, activity: activity,
+                                                           completionCallback: { completed = true },
+                                                           navigator: navigator, repository: repository)
+                expect(repository.hasActiveFeedCompletion).to(beFalse())
+                coordinator.handleTaskCompleted()
+                expect(repository.hasActiveFeedCompletion).to(beTrue())
+                expect(FeedEmptyState(hasActiveCompletion: repository.hasActiveFeedCompletion)).to(equal(.allCaughtUp))
+                expect(completed).to(beTrue()) // no success page in the stub: straight to completion
+            }
+        }
+
         describe("empty Feed as a row (F3)") {
-            func makeManager(showsEmptyStateRow: Bool) -> ListHarness {
+            func makeManager(showsEmptyStateRow: Bool, tableHeight: CGFloat = 600) -> ListHarness {
                 let host = UIViewController()
-                let tableView = UITableView(frame: CGRect(x: 0, y: 0, width: 375, height: 600), style: .grouped)
+                let tableView = UITableView(frame: CGRect(x: 0, y: 0, width: 375, height: tableHeight), style: .grouped)
                 host.view.addSubview(tableView)
                 let header = UIView(frame: CGRect(x: 0, y: 0, width: 375, height: 110))
                 header.autoSetDimension(.height, toSize: 110) // survives sizeHeaderToFit, as FeedTableViewHeader does
@@ -322,6 +351,37 @@ class FeedEmptyStateSpec: QuickSpec {
                 // 24 pt side margins hold (a detached content view once let the element grow past the screen).
                 let cell = tableView.cellForRow(at: IndexPath(row: 0, section: 0))
                 expect(cell?.contentView.subviews.first?.frame.width).to(beCloseTo(375 - 48, within: 0.5))
+            }
+
+            it("round 3 (R4): copy several times the design length in a short table makes the row taller, so it scrolls") {
+                let savedMap = StringsProvider.fullStringMap
+                defer { StringsProvider.initialize(withFullStringMap: savedMap, requiredStringMap: requiredMap(from: savedMap)) }
+                StringsProvider.initialize(withFullStringMap: [:], requiredStringMap: [
+                    .tabFeedEmptyTitle: String(repeating: "Nothing to do yet ", count: 5),
+                    .tabFeedEmptySubtitle: String(repeating: "New activities will appear here as soon as they are scheduled. ", count: 5),
+                    .tabFeedEmptyRefresh: String(repeating: "Pull down to refresh ", count: 5)
+                ])
+                let harness = makeManager(showsEmptyStateRow: true, tableHeight: 280)
+                let tableView = harness.tableView
+                harness.manager.refreshItems()
+                expect(tableView.numberOfSections).toEventually(equal(1))
+                tableView.reloadData()
+                tableView.layoutIfNeeded()
+                let rowHeight = tableView.rectForRow(at: IndexPath(row: 0, section: 0)).height
+                expect(rowHeight).to(beGreaterThan(tableView.bounds.height))
+                expect(tableView.contentSize.height).to(beGreaterThan(tableView.bounds.height + 110))
+                guard let cell = tableView.cellForRow(at: IndexPath(row: 0, section: 0)),
+                      let element = cell.contentView.subviews.first else {
+                    fail("Empty-state row not rendered")
+                    return
+                }
+                // The whole element is laid out inside the row with its 24 pt margins: nothing clipped.
+                let fitting = element.systemLayoutSizeFitting(CGSize(width: element.bounds.width, height: 0),
+                                                              withHorizontalFittingPriority: .required,
+                                                              verticalFittingPriority: .fittingSizeLevel)
+                expect(element.frame.height).to(beCloseTo(fitting.height, within: 0.5))
+                expect(element.frame.minY).to(beGreaterThanOrEqualTo(23.5))
+                expect(cell.contentView.bounds.height - element.frame.maxY).to(beGreaterThanOrEqualTo(23.5))
             }
 
             it("round 2: the lone element keeps the pre-FUAM-4568 secondary backdrop; under the KPI widget it is clear") {
@@ -486,6 +546,13 @@ private final class EmptyDelegate: FeedListManagerDelegate {
         return .just(FeedContent(withFeeds: [], kpiState: .idle))
     }
     func showError(error: Error) {}
+}
+
+private func makeCamcogActivity() -> Activity? {
+    return try? JSONDecoder().decode(Activity.self, from: Data("""
+    {"id": "a1", "type": "activity", "pages": [],
+     "welcome_page": {"id": "p1", "type": "page", "title": "T", "body": "B"}}
+    """.utf8))
 }
 
 private func makeTaskFeed(id: String, to: Date) -> Feed? {
