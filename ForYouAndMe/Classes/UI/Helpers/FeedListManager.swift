@@ -285,6 +285,23 @@ class FeedListManager: NSObject {
         return max(0, tableView.bounds.height - used)
     }
     
+    /// FUAM-4568: the empty element alone keeps the pre-FUAM-4568 look, `secondary_color` over the whole
+    /// table area (stationary, so it also covers the area below the row); under the KPI widget it stays clear.
+    private lazy var emptyStateBackdrop: UIView = {
+        let view = UIView()
+        view.backgroundColor = ColorPalette.color(withType: .secondary)
+        return view
+    }()
+    
+    private func reloadTable() {
+        if self.showsEmptyStateRow {
+            let showsBackdrop = self.sections.count == 1 && self.sections.first is EmptyFeedSection
+            let backdrop = showsBackdrop ? self.emptyStateBackdrop : nil
+            if self.tableView.backgroundView !== backdrop { self.tableView.backgroundView = backdrop }
+        }
+        self.tableView.reloadData()
+    }
+    
 //    private var sections: [FeedListSection] { return self.content?.sections ?? [] }
     private var content: FeedContent?
     private var hasMoreContent: Bool = false
@@ -404,11 +421,11 @@ class FeedListManager: NSObject {
         self.visibleContent = self.visibleContent?.with(kpiState: state)
         // Never show the background empty view and the EmptyFeedSection row together.
         self.delegate?.handleEmptyList(show: self.sections.isEmpty)
-        self.tableView.reloadData()
+        self.reloadTable()
     }
     
     public func viewDidLayoutSubviews() {
-        self.tableView.reloadData()
+        self.reloadTable()
         self.tableView.sizeHeaderToFit()
         if let footer = self.footerContainer, self.isSabaEffective {
             self.setTableFooterView(footer)
@@ -483,7 +500,7 @@ class FeedListManager: NSObject {
                 
                 // SABA: after fetching, recompute window + scroll if needed
                 self.recalcVisibleContent()
-                self.tableView.reloadData()
+                self.reloadTable()
                 self.errorView.hideView()
                 self.footerButtonView?.setButtonEnabled(enabled: true)
                 self.updateFooterVisibility()
@@ -501,7 +518,7 @@ class FeedListManager: NSObject {
         
         let showEmptyView = self.sections.count == 0
         self.delegate?.handleEmptyList(show: showEmptyView)
-        self.tableView.reloadData()
+        self.reloadTable()
         self.tableView.sizeHeaderToFit()
         self.goToTop()
     }
@@ -589,7 +606,7 @@ class FeedListManager: NSObject {
         let newLimit = oldLimit + self.sabaStep
         self.visibleItemLimit = newLimit
         self.recalcVisibleContent()
-        self.tableView.reloadData()
+        self.reloadTable()
 
         // Remember where to scroll (first newly revealed global index)
         self.pendingScrollGlobalIndex = oldLimit

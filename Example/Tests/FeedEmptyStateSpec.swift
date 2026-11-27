@@ -221,6 +221,54 @@ class FeedEmptyStateSpec: QuickSpec {
             }
         }
 
+        describe("alert acknowledgements count (round 2)") {
+            var api: FakeApiGateway!
+            var repository: RepositoryImpl!
+            var navigator: AppNavigator!
+            let alertTaskId = "alert-1"
+
+            beforeEach {
+                api = FakeApiGateway()
+                api.taskDocument = alertTaskDocument(id: alertTaskId, to: Date().addingTimeInterval(3600))
+                api.postDiaryNoteResult = DiaryNoteItem(id: "dn1", type: "diary_note", diaryNoteId: Date(), diaryNoteType: .text,
+                                                        title: nil, body: nil, interval: nil)
+                repository = RepositoryImpl(api: api, storage: CompletionFakeStorage(), notificationService: CompletionFakeNotifications(),
+                                            analyticsService: CompletionFakeAnalytics(), showDefaultUserInfo: false,
+                                            appleWatchAlternativeIntegrations: [])
+                repository.feedCompletionStore = FeedCompletionStore(defaults: defaults, userId: { userId })
+                navigator = AppNavigator(withRepository: repository, analytics: CompletionFakeAnalytics(),
+                                         deeplinkService: DeeplinkManager(), window: UIWindow())
+                // The notifiable-only pinned alert arrives through a real fetch, which learns its expiry.
+                var fetched: Feed?
+                _ = repository.getTask(taskId: alertTaskId).subscribe(onSuccess: { fetched = $0 })
+                expect(fetched?.id).toEventually(equal(alertTaskId))
+                guard case .alert(let alert)? = fetched?.notifiable else {
+                    fail("Fixture is not a notifiable alert")
+                    return
+                }
+                expect(alert.isPinned).to(beTrue())
+                expect(fetched?.schedulable).to(beNil())
+            }
+
+            it("the pinned menstrual card's \"No\" acknowledgement records a completion: state A") {
+                var completed = false
+                navigator.recordMenstrualBleedingNo(presenter: UIViewController(), feedTaskId: alertTaskId) { completed = true }
+                expect(completed).toEventually(beTrue())
+                expect(api.requestLog).to(equal(["sendDiaryNoteMenstrual", "sendTaskResultData"]))
+                expect(repository.hasActiveFeedCompletion).to(beTrue())
+                expect(FeedEmptyState(hasActiveCompletion: repository.hasActiveFeedCompletion)).to(equal(.allCaughtUp))
+            }
+
+            it("a rejected acknowledgement (swallowed by the flow) does not record") {
+                api.taskSendError = FakeApiError.scriptedFailure
+                var completed = false
+                navigator.recordMenstrualBleedingNo(presenter: UIViewController(), feedTaskId: alertTaskId) { completed = true }
+                expect(completed).toEventually(beTrue())
+                expect(api.requestLog).to(equal(["sendDiaryNoteMenstrual", "sendTaskResultData"]))
+                expect(repository.hasActiveFeedCompletion).to(beFalse())
+            }
+        }
+
         describe("Camcog completion (F1)") {
             it("records the task on the web view's success, then completes") {
                 guard let task = makeTaskFeed(id: "cc1", to: Date().addingTimeInterval(3600)),
@@ -276,12 +324,33 @@ class FeedEmptyStateSpec: QuickSpec {
                 expect(cell?.contentView.subviews.first?.frame.width).to(beCloseTo(375 - 48, within: 0.5))
             }
 
+            it("round 2: the lone element keeps the pre-FUAM-4568 secondary backdrop; under the KPI widget it is clear") {
+                let harness = makeManager(showsEmptyStateRow: true)
+                let tableView = harness.tableView
+                harness.manager.refreshItems()
+                expect(tableView.numberOfSections).toEventually(equal(1))
+                for style in [UIUserInterfaceStyle.light, .dark] {
+                    let traits = UITraitCollection(userInterfaceStyle: style)
+                    expect(tableView.backgroundView?.backgroundColor?.resolvedColor(with: traits))
+                        .to(equal(ColorPalette.color(withType: .secondary).resolvedColor(with: traits)))
+                }
+                let widget = KpiWidget(id: "1", type: "kpi_widget", kpiType: KpiWidget.supportedKpiType, displayMode: "gauge",
+                                       position: nil, featured: false, completed: 0, total: 0, percentage: 50,
+                                       meetsThreshold: false, title: nil, body: nil)
+                harness.manager.updateKpiState(.loaded([widget]))
+                expect(tableView.numberOfSections).to(equal(2)) // KPI + EmptyFeedSection
+                expect(tableView.backgroundView).to(beNil())
+                harness.manager.updateKpiState(.loaded([]))
+                expect(tableView.backgroundView).toNot(beNil())
+            }
+
             it("Task tab (no flag): unchanged, no sections and the delegate's empty view") {
                 let harness = makeManager(showsEmptyStateRow: false)
                 let (tableView, delegate) = (harness.tableView, harness.delegateSpy)
                 harness.manager.refreshItems()
                 expect(delegate.emptyListCalls.last).toEventually(equal(true))
                 expect(tableView.numberOfSections).to(equal(0))
+                expect(tableView.backgroundView).to(beNil()) // the Task tab's own empty view is untouched
             }
         }
 
@@ -383,6 +452,22 @@ private func taskDocument(id: String, to: Date) -> Data {
                                 "notifiable": {"data": null}}},
      "included": [{"id": "qa9", "type": "quick_activity", "attributes": {},
                    "relationships": {"quick_activity_options": {"data": []}}}]}
+    """.utf8)
+}
+
+/// A notifiable-only task document: a pinned FeedAlert (the menstrual card), no schedulable.
+private func alertTaskDocument(id: String, to: Date) -> Data {
+    let isoFormatter = ISO8601DateFormatter()
+    isoFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    return Data("""
+    {"data": {"id": "\(id)", "type": "task",
+              "attributes": {"from": "\(isoFormatter.string(from: to.addingTimeInterval(-7200)))",
+                             "to": "\(isoFormatter.string(from: to))"},
+              "relationships": {"schedulable": {"data": null},
+                                "notifiable": {"data": {"id": "fa1", "type": "feed_alert"}}}},
+     "included": [{"id": "fa1", "type": "feed_alert",
+                   "attributes": {"title": "Period today?", "description": "Tell us", "pinned": true,
+                                  "task_action_button_label": "Yes", "secondary_button_label": "No"}}]}
     """.utf8)
 }
 

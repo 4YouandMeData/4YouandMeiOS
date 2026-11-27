@@ -43,9 +43,6 @@ enum FeedEmptyState: Equatable {
 
 final class FeedEmptyStateView: UIView {
 
-    /// Dynamic Type grows the design sizes up to this factor (FUAM-3857 capping).
-    static let maximumScale: CGFloat = 1.5
-
     private let titleLabel = UILabel()
     private let bodyLabel = UILabel()
     private let refreshLabel = UILabel()
@@ -107,9 +104,10 @@ final class FeedEmptyStateView: UIView {
     }
 
     /// The design's bold title / semibold text at the design size, in the study's `.paragraphBold` family,
-    /// with capped Dynamic Type. System font (no study font): explicit weights. Study font: the family face
-    /// nearest bold for the title, and for the text the face nearest semibold among the lighter ones, so the
-    /// title stays heavier (Helvetica, which has no semibold: Helvetica-Bold title, Helvetica text).
+    /// scaled by Dynamic Type with no cap (Jules 2026-11-27). System font (no study font): explicit weights.
+    /// Study font: the family face nearest bold for the title, and for the text the face nearest semibold
+    /// among the lighter ones, so the title stays heavier (Helvetica, which has no semibold: Helvetica-Bold
+    /// title, Helvetica text).
     static func font(size: CGFloat, bold: Bool) -> UIFont {
         let base = FontPalette.baseFont(forStyle: .paragraphBold).withSize(size)
         let font: UIFont
@@ -118,7 +116,7 @@ final class FeedEmptyStateView: UIView {
         } else {
             font = self.studyFace(family: base.familyName, size: size, bold: bold) ?? base
         }
-        return UIFontMetrics.default.scaledFont(for: font, maximumPointSize: size * self.maximumScale)
+        return UIFontMetrics.default.scaledFont(for: font)
     }
 
     private static func studyFace(family: String, size: CGFloat, bold: Bool) -> UIFont? {

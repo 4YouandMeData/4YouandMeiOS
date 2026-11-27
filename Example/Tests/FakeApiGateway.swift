@@ -106,6 +106,16 @@ final class FakeApiGateway: ApiGateway {
             guard let document = self.taskDocument else { return .error(FakeApiError.scriptedFailure) }
             return Single.just(Response(statusCode: 200, data: document))
                 .mapCodableJSONAPI(includeList: T.includeList, keyPath: T.keyPath)
+        case .getUserSettings:
+            // FUAM-4568: baseline set, so the menstrual "No" path skips the inline onboarding.
+            let document = Data(#"{"data": {"id": "s1", "type": "user_setting", "attributes": {"menstrual_had_period_3mo": "yes"}}}"#.utf8)
+            return Single.just(Response(statusCode: 200, data: document))
+                .mapCodableJSONAPI(includeList: T.includeList, keyPath: T.keyPath)
+        case .sendDiaryNoteMenstrual:
+            // FUAM-4568: the menstrual diary note the pinned-card acknowledgement follows.
+            self.requestLog.append("sendDiaryNoteMenstrual")
+            guard let note = self.postDiaryNoteResult as? T else { return .error(FakeApiError.scriptedFailure) }
+            return .just(note)
         case .sendUserTimeZone(let timeZoneIdentifier):
             self.requestLog.append("patch_time_zone")
             if let error = self.userTimeZoneError { return .error(error) }
