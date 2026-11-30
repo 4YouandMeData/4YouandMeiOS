@@ -78,7 +78,7 @@ final class FakeApiGateway: ApiGateway {
     // MARK: - Auth (unused by the chain under test)
 
     var accessToken: String?
-    /// FUAM-4606: lets a spec drive the logged-in branch of the push-token upload.
+    /// FUAM-4468: lets a spec drive the logged-in branch of the push-token upload.
     var loggedIn = false
     func isLoggedIn() -> Bool { loggedIn }
     func logOut() {}

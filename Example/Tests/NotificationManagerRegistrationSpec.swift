@@ -2,9 +2,10 @@
 //  NotificationManagerRegistrationSpec.swift
 //  ForYouAndMe_Tests
 //
-//  FUAM-4606 (bug FUAM-4468): the SDK registers for remote notifications on every launch, so Firebase gets an APNs
-//  token and can mint an FCM token even when its cache is empty. The minted token comes back through the existing
-//  Messaging delegate, which uploads it only when a participant is logged in.
+//  FUAM-4468: the SDK registers for remote notifications on every launch, so Firebase gets an APNs token and can
+//  mint an FCM token even when its cache is empty. Only the first example guards the fix itself; the others pin
+//  down behaviour that predates it and that the fix relies on: the Messaging delegate wiring and the token upload,
+//  which happens only when a participant is logged in.
 //
 
 import Quick
@@ -16,7 +17,7 @@ import UserNotifications
 
 class NotificationManagerRegistrationSpec: QuickSpec {
     override class func spec() {
-        describe("NotificationManager init") {
+        describe("NotificationManager init (FUAM-4468 fix)") {
             var registrar: SpyRemoteNotificationRegistrar!
             var tokenDelegate: SpyNotificationTokenDelegate!
             var manager: NotificationManager!
@@ -39,23 +40,26 @@ class NotificationManagerRegistrationSpec: QuickSpec {
                 manager = nil
             }
 
-            // Authorization status has no seam here because the init never reads it: the call is unconditional.
-            it("registers_for_remote_notifications_exactly_once_without_reading_authorization") {
+            it("registers_for_remote_notifications_exactly_once") {
                 expect(registrar.callCount).to(equal(1))
             }
 
+            // Existing behaviour the fix relies on: the APNs-triggered FCM token comes back through these delegates.
             it("still_installs_itself_as_notification_center_and_messaging_delegate") {
                 expect(UNUserNotificationCenter.current().delegate === manager).to(beTrue())
                 expect(Messaging.messaging().delegate === manager).to(beTrue())
             }
 
+            // Existing behaviour the fix relies on.
             it("forwards_a_refreshed_firebase_token_to_the_token_delegate") {
                 manager.messaging(Messaging.messaging(), didReceiveRegistrationToken: "fcm-token")
                 expect(tokenDelegate.tokens).to(equal(["fcm-token"]))
             }
         }
 
-        describe("RepositoryImpl as the notification token delegate") {
+        // Existing behaviour, regression cover for the second half of the FUAM-4468 path: the token minted after the
+        // APNs registration is uploaded only for a logged-in participant.
+        describe("RepositoryImpl as the notification token delegate (pre-existing upload path)") {
             var api: FakeApiGateway!
             var repository: RepositoryImpl!
 
