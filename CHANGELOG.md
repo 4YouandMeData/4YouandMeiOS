@@ -1,6 +1,6 @@
 ## Release 0.101.23
 
-- **The SDK registers for remote notifications on every app launch, so a device with an empty push-token cache gets a token again** (FUAM-4606, parent bug FUAM-4468). Registration used to happen only at the notification permission prompt (since 0.101.8, FUAM-3485), so a device whose Firebase token cache was empty (a new or restored iPhone, a lost cache) never obtained a push token and silently stopped receiving push notifications. It now obtains a token and uploads it on the next launch. **Integrator note:** token uploads (`add_firebase_token`) rise to about 3 per cold launch plus 1 per feed refresh; no host-app change is required.
+- **The SDK registers for remote notifications on every app launch, so a device with an empty push-token cache gets a token again** (FUAM-4606, parent bug FUAM-4468). Registration used to happen only at the notification permission prompt (since 0.101.8, FUAM-3485), so a device whose Firebase token cache was empty (a new or restored iPhone, a lost cache) never obtained a push token and silently stopped receiving push notifications. It now obtains a token and uploads it on the next launch. **Integrator note:** for a logged-in participant, token uploads (`add_firebase_token`) rise to about 3 per cold launch plus 1 per feed refresh, and each return to the foreground refreshes the feed and so adds one more upload; no host-app change is required.
 
 ## Release 0.101.22
 
