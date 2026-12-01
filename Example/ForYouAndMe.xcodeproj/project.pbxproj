@@ -21,6 +21,7 @@
 		B99EAD49FDCA49898B9E9165 /* ChartTapPayloadSpec.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81293FCB1F464041B4993650 /* ChartTapPayloadSpec.swift */; };
 		4413A0000000000000000001 /* HostAppConfigDarkModeSpec.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4413A0000000000000000002 /* HostAppConfigDarkModeSpec.swift */; };
 		4519A0000000000000000001 /* FYAMManagerStartupSpec.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4519A0000000000000000002 /* FYAMManagerStartupSpec.swift */; };
+		4606A0000000000000000001 /* NotificationManagerRegistrationSpec.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4606A0000000000000000002 /* NotificationManagerRegistrationSpec.swift */; };
 		825E98DCF4144B27CAD832B9 /* DiaryNoteItemHotFlashCellSpec.swift in Sources */ = {isa = PBXBuildFile; fileRef = FDEC3D590EF34F2247235AC7 /* DiaryNoteItemHotFlashCellSpec.swift */; };
 		894A3B022566DC82005460AC /* OnboardingSectionProviderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 894A3B012566DC82005460AC /* OnboardingSectionProviderTests.swift */; };
 		2935A0010001F37A0001AAAA /* MenstrualPeriodRelatedSpec.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2935A0020001F37A0001AAAA /* MenstrualPeriodRelatedSpec.swift */; };
@@ -119,6 +120,7 @@
 		81293FCB1F464041B4993650 /* ChartTapPayloadSpec.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ChartTapPayloadSpec.swift; sourceTree = "<group>"; };
 		4413A0000000000000000002 /* HostAppConfigDarkModeSpec.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HostAppConfigDarkModeSpec.swift; sourceTree = "<group>"; };
 		4519A0000000000000000002 /* FYAMManagerStartupSpec.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FYAMManagerStartupSpec.swift; sourceTree = "<group>"; };
+		4606A0000000000000000002 /* NotificationManagerRegistrationSpec.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NotificationManagerRegistrationSpec.swift; sourceTree = "<group>"; };
 		740172F89A311B9AA2C13AD2 /* Pods-ForYouAndMe_Example.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-ForYouAndMe_Example.debug.xcconfig"; path = "Target Support Files/Pods-ForYouAndMe_Example/Pods-ForYouAndMe_Example.debug.xcconfig"; sourceTree = "<group>"; };
 		7D15300B2C812D2C4F61D24D /* HotFlashFlowSpec.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HotFlashFlowSpec.swift; sourceTree = "<group>"; };
 		3037A0020001F37A0001AAAA /* QuickActivityResultResponseSpec.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = QuickActivityResultResponseSpec.swift; sourceTree = "<group>"; };
@@ -315,6 +317,7 @@
 				DC324A5E864245E989E72611 /* HotFlashStepMachineSpec.swift */,
 				81293FCB1F464041B4993650 /* ChartTapPayloadSpec.swift */,
 				4519A0000000000000000002 /* FYAMManagerStartupSpec.swift */,
+				4606A0000000000000000002 /* NotificationManagerRegistrationSpec.swift */,
 				4413A0000000000000000002 /* HostAppConfigDarkModeSpec.swift */,
 				FDEC3D590EF34F2247235AC7 /* DiaryNoteItemHotFlashCellSpec.swift */,
 				3037A0020001F37A0001AAAA /* QuickActivityResultResponseSpec.swift */,
@@ -614,6 +617,7 @@
 				0A3E4400CCB241928A6A983A /* HotFlashStepMachineSpec.swift in Sources */,
 				B99EAD49FDCA49898B9E9165 /* ChartTapPayloadSpec.swift in Sources */,
 				4519A0000000000000000001 /* FYAMManagerStartupSpec.swift in Sources */,
+				4606A0000000000000000001 /* NotificationManagerRegistrationSpec.swift in Sources */,
 				4413A0000000000000000001 /* HostAppConfigDarkModeSpec.swift in Sources */,
 				825E98DCF4144B27CAD832B9 /* DiaryNoteItemHotFlashCellSpec.swift in Sources */,
 				3037A0010001F37A0001AAAA /* QuickActivityResultResponseSpec.swift in Sources */,
