@@ -78,7 +78,9 @@ final class FakeApiGateway: ApiGateway {
     // MARK: - Auth (unused by the chain under test)
 
     var accessToken: String?
-    func isLoggedIn() -> Bool { false }
+    /// FUAM-4468: lets a spec drive the logged-in branch of the push-token upload.
+    var loggedIn = false
+    func isLoggedIn() -> Bool { loggedIn }
     func logOut() {}
 
     // MARK: - Routed sends
@@ -98,6 +100,10 @@ final class FakeApiGateway: ApiGateway {
             self.requestLog.append("patch_time_zone")
             if let error = self.userTimeZoneError { return .error(error) }
             return Single.just(Response(statusCode: 200, data: FakeApiGateway.userJSON(timeZone: timeZoneIdentifier)))
+                .mapCodableJSONAPI(includeList: T.includeList, keyPath: T.keyPath)
+        case .sendPushToken(let token):
+            self.requestLog.append("send_push_token:\(token)")
+            return Single.just(Response(statusCode: 200, data: FakeApiGateway.userJSON(timeZone: "Europe/Rome")))
                 .mapCodableJSONAPI(includeList: T.includeList, keyPath: T.keyPath)
         default:
             fatalError("FakeApiGateway: unexpected JSONAPIMappable send for \(request.serviceRequest)")

@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import UIKit
 import RxSwift
 import FirebaseMessaging
 
@@ -19,6 +20,13 @@ protocol NotificationDeeplinkHandler: AnyObject {
     func receivedNotificationDeeplinkedOpenIntegrationApp(forIntegrationName integrationName: String)
 }
 
+/// Test seam for the APNs registration call (FUAM-4468).
+protocol RemoteNotificationRegistering {
+    func registerForRemoteNotifications()
+}
+
+extension UIApplication: RemoteNotificationRegistering {}
+
 class NotificationManager: NSObject, NotificationService {
     
     private enum DeeplinkKey: String, CaseIterable {
@@ -31,11 +39,16 @@ class NotificationManager: NSObject, NotificationService {
     
     private let notificationDeeplinkHandler: NotificationDeeplinkHandler
     
-    init(withNotificationDeeplinkHandler notificationDeeplinkHandler: NotificationDeeplinkHandler) {
+    init(withNotificationDeeplinkHandler notificationDeeplinkHandler: NotificationDeeplinkHandler,
+         remoteNotificationRegistrar: RemoteNotificationRegistering = UIApplication.shared) {
         self.notificationDeeplinkHandler = notificationDeeplinkHandler
         super.init()
         UNUserNotificationCenter.current().delegate = self
         Messaging.messaging().delegate = self
+        // FUAM-4468: ask for an APNs token on every launch, whatever the authorization status (no prompt).
+        // Without it Firebase cannot mint an FCM token when its cache is empty, and pushes stop silently.
+        // The token reaches Firebase through its app-delegate swizzle and comes back via the delegate below.
+        remoteNotificationRegistrar.registerForRemoteNotifications()
     }
     
     // MARK: - NotificationService
