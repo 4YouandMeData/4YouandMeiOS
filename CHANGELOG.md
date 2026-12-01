@@ -1,3 +1,7 @@
+## Release 0.101.23
+
+- **The SDK registers for remote notifications on every app launch, so a device with an empty push-token cache gets a token again** (FUAM-4606, parent bug FUAM-4468). Registration used to happen only at the notification permission prompt (since 0.101.8, FUAM-3485), so a device whose Firebase token cache was empty (a new or restored iPhone, a lost cache) never obtained a push token and silently stopped receiving push notifications. It now obtains a token and uploads it on the next launch. **Integrator note:** token uploads (`add_firebase_token`) rise to about 3 per cold launch plus 1 per feed refresh; no host-app change is required.
+
 ## Release 0.101.22
 
 - **Survey scale (slider) questions work again on iOS 27, and the numbers under the slider line up with its stops** (FUAM-4488, FUAM-4533). On iOS 27 a scale question did not update the number when the participant moved the slider and saved the minimum (0) as the answer. Dragging, tapping and dragging horizontally on the track now select the value, the thumb snaps to the scale steps, vertical swipes still scroll the survey, and VoiceOver steps by the scale interval. The numbers under the slider are aligned with the slider stops: multi-digit and negative numbers are centred under their stop, the first and last numbers are kept inside the row, and a crowded scale shrinks all its numbers uniformly so they stay readable and keep fitting at larger text sizes.
