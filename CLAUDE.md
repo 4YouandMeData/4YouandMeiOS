@@ -4,37 +4,34 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-**ForYouAndMe** is an iOS CocoaPods framework (+ Example app) for building research study mobile apps. It handles onboarding, surveys, diary notes, health data collection, wearable integrations, and task management. Deployment target: iOS 15.6, Swift 5.2+.
+**ForYouAndMe** is an iOS CocoaPods framework (+ Example app) for building research study mobile apps. It handles onboarding, surveys, diary notes, health data collection, wearable integrations, and task management. Deployment target and Swift version: see `s.ios.deployment_target` and `s.swift_version` in `ForYouAndMe.podspec`.
 
 The pod version is defined in `ForYouAndMe.podspec` (`s.version`). Consuming apps (e.g. BetaTrack, CZI) reference it from the public GitHub repo via tag-based version pinning in their Podfiles.
 
-## Build & Run Commands
+## Commands
 
 ```bash
-# Install dependencies (run from Example/ directory)
-cd Example && pod install
-
-# Open workspace (NEVER open .xcodeproj directly)
-open Example/ForYouAndMe.xcworkspace
-
-# Build from command line
-xcodebuild -workspace Example/ForYouAndMe.xcworkspace -scheme ForYouAndMe-Example -sdk iphonesimulator -configuration Debug build
-
-# Run tests
-xcodebuild -workspace Example/ForYouAndMe.xcworkspace -scheme ForYouAndMe-Example -sdk iphonesimulator -destination 'platform=iOS Simulator,name=iPhone 15' test
+# Run tests (the verify command)
+xcodebuild -workspace Example/ForYouAndMe.xcworkspace -scheme ForYouAndMe-Example -sdk iphonesimulator -destination 'id=<simulator id>' test
 
 # Lint the podspec
 pod lib lint ForYouAndMe.podspec
 
-# SwiftLint (runs via CocoaPods build phase)
-# Config: .swiftlint.yml — 140 char line length, identifier names 2-50 chars
+# SwiftLint, from the repo root (not Example/), binary not on PATH
+./Example/Pods/SwiftLint/swiftlint
 ```
+
+- **Simulator destination:** pick an installed simulator with `xcrun simctl list devices available` and pass it by `id=`. Several runtimes are installed, so a bare `name=` is often ambiguous. State the destination you used when reporting a run.
+- **SwiftLint** runs as a build phase that does `cd ..` first, so running it from `Example/` applies default thresholds and reports false errors. Judge a change by the warning delta, not the absolute count. `.swiftlint.yml` has a custom rule (FUAM-3522) that bans a raw `DateFormatter()` in `Classes/Services/Network`: server-bound datetimes go through `ApiDateFormatter` / `Date.utcDateTimeString()`.
+- **`Example/Pods/` is committed**, unusually for a CocoaPods project. `pod install` rewrites `Podfile.lock`, `Manifest.lock` and `Pods.xcodeproj` as tracked changes. Stage paths explicitly, never `git add -A`, and never delete or list that tree as a disposable artefact. `git ls-files --error-unmatch <path>` tells whether a path is tracked.
 
 ## Required Setup Files (not in git)
 
-The Example app needs two plist files that are downloaded from secure storage during CI:
-- `Example/ForYouAndMe/GoogleService-Info.plist` — Firebase config
-- `Example/ForYouAndMe/ProjectInfo.plist` — study config (`api_base_url`, `oauth_base_url`, `study_id`, `pin_code_suffix`). A sample exists as `ProjectInfo_sample.plist`.
+The Example app needs two gitignored plists:
+- `Example/ForYouAndMe/GoogleService-Info.plist`: Firebase config
+- `Example/ForYouAndMe/ProjectInfo.plist`: study config (`api_base_url`, `oauth_base_url`, `study_id`, `pin_code_suffix`). A sample exists as `ProjectInfo_sample.plist`.
+
+A fresh worktree has neither. Copy both from the main checkout's `Example/ForYouAndMe/` (they sit directly there, not under `Supporting Files/`), then `cd Example && pod install`. Without them the build fails in ways that look like code problems.
 
 ## Architecture
 
@@ -42,16 +39,16 @@ The Example app needs two plist files that are downloaded from secure storage du
 
 ### Service Layer (`Services.swift`)
 `Services.shared` is the central singleton that wires everything together:
-- `repository: Repository` — data access (wraps `NetworkApiGateway` via Moya)
-- `navigator: AppNavigator` — all navigation and coordinator management
-- `analytics: AnalyticsService` — Firebase analytics
-- `healthService` / `sensorKitService` / `terraService` — health data collection (conditional on `HEALTHKIT` compilation flag)
-- `deeplinkService`, `cacheService`, `deviceService`, `mirSpirometryService`
+- `repository: Repository`: data access (wraps `NetworkApiGateway` via Moya)
+- `navigator: AppNavigator`: all navigation and coordinator management
+- `analytics: AnalyticsService`: Firebase analytics
+- `healthService` / `sensorKitService` / `terraService`: health data collection (conditional on the compilation flags below)
+- `deeplinkService`, `cacheService`, `deviceService`, `mirSpirometryService` (spirometer, vendored `MirSmartDevice.xcframework`, code in `Classes/Services/MirSpirometry/`)
 
 Entry point: `FYAMManager.startup()` called from the host app's `AppDelegate`.
 
 ### Navigation
-`AppNavigator` (large file) manages the entire app flow. Section-specific coordinators handle sub-flows (onboarding, surveys, video diary, opt-in, spirometry, etc.). No storyboards — all UI is programmatic using **PureLayout**.
+`AppNavigator` (large file) manages the entire app flow. Section-specific coordinators in `Classes/UI/Navigator/` handle sub-flows (onboarding, surveys, video diary, opt-in, spirometry, etc.). No storyboards: all UI is programmatic using **PureLayout**.
 
 ### ViewControllers
 All inherit from `BaseViewController` which provides shared access to services (`navigator`, `repository`, `analytics`) and manages the floating action button (FAB) for diary entries.
@@ -60,33 +57,19 @@ All inherit from `BaseViewController` which provides shared access to services (
 - `DefaultService` enum defines 100+ API endpoints
 - `NetworkApiGateway` implements the Moya-based network layer
 - `TestNetworkApiGateway` provides stubs when `Constants.Test.NetworkStubsEnabled` is true (DEBUG only)
-- Custom JSON mapping via `Japx` + `ModelMapper/` (protocol: `Mappable`, `Convertible`)
+- Custom JSON mapping via `Japx` + `ModelMapper/` at the repo root (protocol: `Mappable`, `Convertible`)
 
 ### Reactive Programming
-RxSwift throughout — all async operations return `Single<T>` or `Observable<T>`. `DisposeBag` for memory management.
+RxSwift throughout: all async operations return `Single<T>` or `Observable<T>`. `DisposeBag` for memory management.
 
 ### Compilation Flags
-- `HEALTHKIT` — enables HealthKit, SensorKit, and Terra integrations. Set in Podfile `post_install` via `SWIFT_ACTIVE_COMPILATION_CONDITIONS`.
+- `HEALTHKIT` enables HealthKit and `SENSORKIT` enables SensorKit, independently. A host sets them in its Podfile `post_install` via `SWIFT_ACTIVE_COMPILATION_CONDITIONS` (see `Example/Podfile`).
+- `TERRA` is not set by hand: the `ForYouAndMe/Terra` subspec defines it through `pod_target_xcconfig`, so a host that wants Terra adds `pod 'ForYouAndMe/Terra'`.
 
-## Key Directories
+## Gotchas
 
-```
-ForYouAndMe/Classes/
-├── Entities/           # Data models (Codable/Mappable)
-├── Services/           # Business logic, networking, permissions, health/sensor data
-│   ├── Network/        # Moya API gateway, endpoints
-│   ├── Permission/     # HealthKit, SensorKit, Location, Motion permissions
-│   └── MirSpirometry/  # Spirometer device integration (vendored xcframework)
-├── UI/
-│   ├── Navigator/      # AppNavigator + ~24 section coordinators
-│   ├── ViewControllers/# ~54 screens
-│   ├── Views/          # ~61 reusable components
-│   └── Style/          # Theming, color palette, font styles
-└── Utility/            # Extensions
-
-ModelMapper/            # Custom JSON mapping library
-Example/                # Host app, tests, Podfile
-```
+- **Host-app restriction flags must fail closed.** `HostAppConfig` (`ForYouAndMe/Classes/Entities/ProjectInfo.swift`) reads host flags from the host's `Info.plist`, in two shapes. The **array** keys `FYAMDiaryNoteTypes` and `FYAMReflectionTypes` (read through `noteTypes(...)`) carry the FUAM-4031 trap: `as? [String]` bridges all or nothing, so one stray non-string element nils the cast, the array parses as empty, and an "empty means permissive" fallback re-enables what the key restricts. Parse with `(value as? [Any] ?? []).compactMap { ($0 as? String)?.lowercased() }`. The **Bool** keys `FYAMHealthKitIgnoreOptInConsent` and `FYAMSensorKitIgnoreOptInConsent` (read through `flag(...)`) share the principle but not the fix: the array cast on a `<true/>` entry yields `[]` and silently turns the flag off. These restrictions are usually a study's compliance requirement, so a silent fail-open is a compliance incident. All four keys are deliberately outside `ProjectInfo.validate()`; absence defaults to `false`.
+- **Many wording tickets are study config, not code.** Study strings are free-form backend JSONB, live immediately, shared byte-for-byte with Android. `TaskSectionCoordinator.customizeTaskTexts()` pushes every study string prefixed `RK_` into the vendored `FYAMResearchKit` fork's `ORKCustomText`, so any ResearchKit task text is overridable per study (locale hardcoded "en"). My Compass Log cell labels (`DIARY_NOTE_*_CELL`, around `StringsProvider.swift:197-202`) are study strings too, used as the fallback when `data.title` is nil. Check for a study string before writing Swift.
 
 ## Git Workflow & Branching
 
@@ -94,43 +77,48 @@ Example/                # Host app, tests, Podfile
 
 | Branch | Purpose |
 |--------|---------|
-| `develop` | Integration branch — all feature/bugfix PRs merge here |
-| `master` | Release branch — receives merges from develop for releases |
+| `develop` | Integration branch: all feature/bugfix PRs merge here |
+| `master` | Release branch: receives merges from develop for releases |
 
 **Remotes:**
-| Remote | URL | Purpose |
+| Remote | Repo | Purpose |
 |--------|-----|---------|
-| `origin` | `git@bitbucket.org:toconsulting/4youandmeios.git` | Internal (Bitbucket) — PRs, CI |
-| `github` | `https://github.com/4YouandMeData/4YouandMeiOS.git` | Public — pod source for consuming apps |
+| `origin` | Bitbucket `agileopssrl/4youandmeios` (the SSH host alias is machine-local, check `git remote -v`) | Internal: PRs |
+| `github` | `https://github.com/4YouandMeData/4YouandMeiOS.git` | Public: pod source for consuming apps |
 
 **Branch naming:** `feature/FUAM-XXXX-short-description` or `bugfix/FUAM-XXXX-short-description`.
 
 **PR workflow:** Feature/bugfix branches are created from `develop`, PRs are opened on Bitbucket (`origin`), and merged back into `develop`.
 
+**Feature/bugfix PRs carry no version.** They never touch `s.version` in `ForYouAndMe.podspec` and never add a `CHANGELOG.md` entry. Versioning happens only in a separate release PR (below), so several feature PRs can be developed in parallel and shipped together in a periodic release.
+
+**Local dev builds are separate from PR content.** To test unreleased framework changes in a study app (local, staging or production backend, as requested), point the host Podfile at the SDK checkout with `pod 'ForYouAndMe', :path => '<absolute path to the SDK worktree>'` and set `s.version` in that checkout to a dev version distinguishable from every released one, `<next X.Y.Z>-<TICKET>`. Both edits stay uncommitted: the dev `s.version` never enters an SDK PR, and the `:path` line never enters a host-app PR, which pins released versions only.
+
 ## Release & Versioning
 
-Releases follow a strict sequence:
+A release is its own PR that batches every feature/bugfix PR merged into `develop` since the previous release. Sequence:
 
-1. **Bump version** — update `s.version` in `ForYouAndMe.podspec` on `develop`, commit (`chore: Bump pod version to X.Y.Z`)
-2. **Update CHANGELOG.md** — add release notes on `develop`
-3. **Push develop** — to both `origin` and `github`
-4. **Merge to master** — `git checkout master && git merge develop`
-5. **Tag from master** — `git tag X.Y.Z` (lightweight tag on the version-bump commit)
-6. **Push master + tag** — to both remotes: `git push origin master --tags && git push github master --tags`
-7. **Publish to CocoaPods trunk** — from the repo root: `pod trunk push ForYouAndMe.podspec --allow-warnings`. Required so the new version is resolvable from cocoapods.org. Runs under the maintainer's personal `pod trunk` session, so Claude must remind rather than run it.
+1. **Release branch:** `release/X.Y.Z` from an up-to-date `develop`.
+2. **Run the framework tests:** the verify command above; the release stops if they fail.
+3. **Bump version:** update `s.version` in `ForYouAndMe.podspec`, commit (`chore: Bump pod version to X.Y.Z`), including the `Example/Pods/` churn from `pod install`.
+4. **Update CHANGELOG.md:** one entry covering every PR merged since the last release.
+5. **Release PR:** open it on Bitbucket against `develop`; merge.
+6. **Push develop** to both `origin` and `github`.
+7. **Merge to master:** `git checkout master && git merge develop`
+8. **Tag from master:** `git tag X.Y.Z` (lightweight tag on the version-bump commit)
+9. **Push master + tag** to both remotes: `git push origin master --tags && git push github master --tags`
+10. **Publish to CocoaPods trunk** from the repo root: `pod trunk push ForYouAndMe.podspec --allow-warnings`. Required so the new version is resolvable from cocoapods.org. Runs under the maintainer's personal `pod trunk` session, so Claude must remind rather than run it.
 
-**Important:** Tags MUST be created from `master`, not `develop`. The podspec `s.source` references `github` as the pod source repo, so the tag must exist there for `pod install` to work in consuming apps. Trunk publish (step 7) requires `--allow-warnings` because of legacy dependency deprecation notices.
+**Important:** Tags MUST be created from `master`, not `develop`. The podspec `s.source` references `github` as the pod source repo, so the tag must exist there for `pod install` to work in consuming apps. Trunk publish (step 10) requires `--allow-warnings` because of legacy dependency deprecation notices.
 
-**Consuming apps** add the pod in their Podfile like:
-```ruby
-pod 'ForYouAndMe', '~> 0.98.16'
-```
-They pull from the public GitHub repo via the tag. After a release, consuming apps run `pod update ForYouAndMe` to pick up the new version.
+**Trunk publish hazards (all have bitten):**
+- A tag does not prove a trunk release: several tagged versions never reached trunk. Confirm with `pod trunk info ForYouAndMe` before pinning or announcing a version.
+- On Xcode 27 the validator needs a deployment floor: run the push with `XCODE_XCCONFIG_FILE=.claude/releases/xcode27-deployment-floor.xcconfig`.
+- "GitHub commit API timed out" usually means the version was published and the listing lags (hours, sometimes). Verify with `pod trunk info`; do not retry the same day.
+- Never pass `--verbose`: it prints the trunk session token.
+
+**Consuming apps** pin a released version in their Podfile: `pod 'ForYouAndMe', '<released X.Y.Z>'` (never copy a literal from docs). They pull from the public GitHub repo via the tag. After a release, consuming apps run `pod update ForYouAndMe` to pick up the new version.
 
 ## CI/CD
 
-Azure DevOps pipeline (`azure-pipelines.yml`): triggers on `develop` and `master`, installs certs/profiles, runs `pod install`, downloads secure plists, builds and tests on simulator, then packages IPA.
-
-## Jira
-
-Project board is **FUAM** on [bdx.atlassian.net](https://bdx.atlassian.net). See `jira.md` for the current iOS backlog. To refresh it, follow the update instructions at the bottom of that file.
+There is no CI gate: `azure-pipelines.yml` was last changed in 2020 and Bitbucket runs no status checks. Run the tests locally before merging or releasing.
