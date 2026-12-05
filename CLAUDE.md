@@ -104,8 +104,8 @@ A release is its own PR that batches every feature/bugfix PR merged into `develo
 4. **Update CHANGELOG.md:** one entry covering every PR merged since the last release.
 5. **Release PR:** open it on Bitbucket against `develop`; merge.
 6. **Push develop** to both `origin` and `github`.
-7. **Merge to master:** `git checkout master && git merge develop`
-8. **Tag from master:** `git tag X.Y.Z` (lightweight tag on the version-bump commit)
+7. **Merge to master:** `git checkout master && git merge --no-ff develop -m "Merge develop into master for X.Y.Z release"`
+8. **Tag from master:** `git tag X.Y.Z`, a lightweight tag on that merge commit
 9. **Push master + tag** to both remotes: `git push origin master --tags && git push github master --tags`
 10. **Publish to CocoaPods trunk** from the repo root: `pod trunk push ForYouAndMe.podspec --allow-warnings`. Required so the new version is resolvable from cocoapods.org. Runs under the maintainer's personal `pod trunk` session, so Claude must remind rather than run it.
 
