@@ -15,6 +15,8 @@ Write progress to the file the orchestrator's brief names, incrementally, after 
 
 If `xcodebuild -showdestinations` lists **zero** simulators, showing only physical devices with "iOS X.Y is not installed", the base-SDK-matching simulator platform is missing. `simctl` keeps working with older runtimes, which makes this misleading. Killing CoreSimulatorService and reinstalling XcodeSystemResources do not fix it. The fix is `xcodebuild -downloadPlatform iOS` (multi-gigabyte) or Xcode > Settings > Components, and it needs Jules's approval first: report it, do not start the download.
 
+If a simulator fails to launch the test host (`NSMachErrorDomain -308`) or hangs after boot on long runs, `xcrun simctl erase <id>` it or pick another device; it is not a code failure.
+
 ## What to test
 
 - Use `TestNetworkApiGateway` stubs (`Constants.Test.NetworkStubsEnabled`, DEBUG only) instead of real endpoints.
