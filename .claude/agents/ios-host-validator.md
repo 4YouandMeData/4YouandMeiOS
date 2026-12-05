@@ -22,7 +22,7 @@ Never commit any of these Podfile edits to a host. For each option: `pod install
 
 ## Host worktrees need config from the main checkout
 
-Every gitignored file a build needs lives only in the main checkout, and its absence produces confusing errors (missing Firebase config, "no such module", Xcode showing no schemes) rather than "file missing". Enumerate with `git status --porcelain --ignored=matching <dir>` in the main checkout, filtering `build/`, `DerivedData`, `/Pods/`. For an iOS host app worktree: `<app>/Config/{Production,Staging}/{ProjectInfo,GoogleService-Info}.plist`, **and the Xcode schemes**: `xcodeproj/xcuserdata/` is gitignored, and for some apps (OurTransitions) so is the whole `xcshareddata/xcschemes/`. At teardown these are secrets carried in, not build artefacts: say so when listing files for approval.
+Every gitignored file a build needs lives only in the main checkout, and its absence produces confusing errors (missing Firebase config, "no such module", Xcode showing no schemes) rather than "file missing". Enumerate with `git status --porcelain --ignored=matching <dir>` in the main checkout, filtering `build/`, `DerivedData`, `/Pods/`. For an iOS host app worktree: every `<app>/Config/<variant>/{ProjectInfo,GoogleService-Info}.plist` (Production, Staging, and Local where present, e.g. BetaTrack), **and the Xcode schemes**: `xcodeproj/xcuserdata/` is gitignored, and for some apps (OurTransitions) so is the whole `xcshareddata/xcschemes/`. At teardown these are secrets carried in, not build artefacts: say so when listing files for approval.
 
 ## Hazards
 

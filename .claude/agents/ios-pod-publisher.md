@@ -15,7 +15,7 @@ Write progress to the file the orchestrator's brief names, incrementally: versio
 
 - **CountryPickerView stays at `~> 3.2.0`.** Older 3.1.x had an iOS 8.0 floor that broke `pod trunk push` with `clang: SDK does not contain 'libarclite'` (fixed in Bitbucket PR #61, FUAM-3565). Do not bump to 3.3: 3.2.0's only delta from 3.1.3 is the deployment-target line, whereas 3.3.0 renames the resource bundle and routes flag, JSON and nib lookups through a new `Bundle._module` resolver with force-unwrapped paths that `pod lib lint` cannot exercise.
 - **Check the lint log for the libarclite shim.** A machine-local stub `libarclite_iphonesimulator.a` may still sit in the Xcode toolchain from an old stopgap. Run `grep -c libarclite <lint-log>` and report the count: non-zero means the shim was referenced and the lint result is not trustworthy.
-- **Host pins.** After a release, hosts pin the version you released, confirmed present with `pod trunk info ForYouAndMe`. Flag any host pinned to a tag that is not on trunk, or on a `~>` range that resolves to an older minor.
+- **Host pins.** Hosts pin the pushed GitHub tag per subspec (`:git` + `:tag`, see the repo `CLAUDE.md`), so the tag must be on `github`. Trunk presence (`pod trunk info ForYouAndMe`) matters for announcing a release and for any host that uses a bare version pin: flag such a host if its version is not on trunk.
 - There is no CI gate: confirm the test suite ran on the release commit before recommending the tag.
 
 ## Auto / Stop policy

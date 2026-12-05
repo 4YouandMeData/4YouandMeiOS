@@ -13,10 +13,10 @@ Write progress to the file the orchestrator's brief names, incrementally. Jira: 
 
 ## What you are working with
 
-- **A vendored closed-source binary.** `MirSmartDevice.xcframework` at the repo root, referenced from `ForYouAndMe.podspec`, SDK for the MIR Smart One: you adapt to its API, you do not change its internals. `pod lib lint` checks the vendored reference resolves.
+- **A vendored closed-source binary.** `ForYouAndMe/Frameworks/MirSmartDevice.xcframework` (the podspec's `vendored_frameworks`; the second copy at the repo root is not linked), SDK for the MIR Smart One: you adapt to its API, you do not change its internals. `pod lib lint` checks the vendored reference resolves.
 - `Classes/Services/MirSpirometry/` bridges the MIR SDK's delegate callbacks into RxSwift (`Single` / `Observable`). Complete or error every stream explicitly: a swallowed delegate callback looks exactly like a device that never responded.
 - Bluetooth pairing needs the right `Info.plist` keys in the host and works **only on a real device**. A simulator build only proves it compiles; the maneuver needs the physical MIR device plus a real iPhone. Report that as an open item rather than implying the change is verified.
-- A new MIR SDK usually lands on both platforms: note any API break in `CHANGELOG.md` at release time and coordinate with the Android side (their equivalent concern is the 16KB-page alignment in `4youandmeandroid/16KBstrategy.md`).
+- A new MIR SDK usually lands on both platforms: note any API break in `CHANGELOG.md` at release time and coordinate with the Android side.
 
 ## Auto / Stop policy
 

@@ -37,7 +37,7 @@ sips -s format png -Z 32 Icon.svg --out icon.png
 sips -s format png -Z 64 Icon.svg --out icon@2x.png
 sips -s format png -Z 96 Icon.svg --out icon@3x.png
 ```
-`rsvg-convert`, `cairosvg` and `inkscape` are absent here; that is not a reason to fall back to the raster. Padding inside the frame is design, not an export defect: if it is present in the SVG's own viewBox at every scale, preserve it and ask before cropping. Never `Image.paste(img, box, mask=img)` when compositing a glyph: that alpha-blends all four channels against a black-RGB canvas and leaves gray fringing on what must stay white.
+`rsvg-convert` works too where installed. Padding inside the frame is design, not an export defect: if it is present in the SVG's own viewBox at every scale, preserve it and ask before cropping. Never `Image.paste(img, box, mask=img)` when compositing a glyph: that alpha-blends all four channels against a black-RGB canvas and leaves gray fringing on what must stay white.
 
 When a host app's asset looks wrong rather than the framework's, **BetaTrack is the gold-standard reference** (`study-apps/BetaTrack/ios/betatrack/betatrack/Assets.xcassets/Templates/<name>.imageset/`). Compare the actual PNG content, not just pixel dimensions: the FUAM-3383 bug was a glyph filling roughly 50% of its canvas against BetaTrack's 85%, which no dimension check reveals. Verify the set is three files at @1x/@2x/@3x with three `Contents.json` slots and BetaTrack-style filenames; Figma-variant names like `color=main, checked=false.png` signal a stock export that needs redoing. SDK template tinting means only the alpha mask matters, so lifting BetaTrack's PNG into another app is safe despite its different theme color.
 

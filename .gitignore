@@ -108,3 +108,4 @@ ProjectInfo.plist
 # Claude Code local working files (per-ticket specs and agent reports stay on the machine)
 .claude/specs/
 .claude/reports/
+.claude/releases/*.md
