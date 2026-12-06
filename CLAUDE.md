@@ -33,6 +33,16 @@ The Example app needs two gitignored plists:
 
 A fresh worktree has neither. Copy both from the main checkout's `Example/ForYouAndMe/` (they sit directly there, not under `Supporting Files/`), then `cd Example && pod install`. Without them the build fails in ways that look like code problems.
 
+## Working rules
+
+- **Done means proven.** End every task with the verify command's real `TEST SUCCEEDED` line and destination plus proof from use (next rule). There is no CI gate (`azure-pipelines.yml` untouched since 2020, no Bitbucket status checks), so the local run is the only evidence before a merge or release. If you cannot see how to prove a change, ask for a way.
+- **Use it like a person.** Build the Example app (the test command with `build` instead of `test`, plus `-derivedDataPath <scratch dir>`), then `xcrun simctl install <id> <dd>/Build/Products/Debug-iphonesimulator/ForYouAndMe_Example.app` and `xcrun simctl launch <id> com.czi.4youandme.staging`, drive the changed flow and keep `xcrun simctl io <id> screenshot` captures. The app talks to the study its `ProjectInfo.plist` points at, so getting past login needs a participant on that study: ask for one. Host `Info.plist` flags, HealthKit, SensorKit, camera and spirometer flows need a host app on a device (`ios-host-validator` agent, hub `/ios-host-qa` skill); report them as unverified until then.
+- **Feature map:** `docs/FEATURE_MAP.md` says how to reach each feature and what result proves it. Update it in the same PR as the feature.
+- **The builder never grades.** Verification and review come from a fresh agent given only the ticket or spec and the branch, never the building conversation, so it judges the result rather than the builder's reasoning.
+- **A second model reviews:** also run `codex review --base origin/develop`.
+- **Guard the one-way doors.** Code reverts with a PR; these do not, and need Jules first: any push to `github` and any tag (hosts pin them), `pod trunk push` (a version cannot be republished, only fixed forward), and study-string or ActiveAdmin edits on production (live at once on both platforms). Changes to what data is captured or uploaded (HealthKit, SensorKit, Terra, payload schemas, day boundaries), consent flows and restriction-flag parsing need his explicit review in the PR. Driving the app writes real records (consent, answers, diary notes) to its backend: staging test participants only.
+- **Every correction becomes a check.** Turn it into a Quick/Nimble spec in `Example/Tests/` (runs in the verify command) or a `.swiftlint.yml` custom rule (runs in the build phase, like FUAM-3522); a line in this file or an agent is the fallback.
+
 ## Architecture
 
 **MVVM-C (MVVM + Coordinators)** with a service locator pattern.
@@ -119,7 +129,3 @@ A release is its own PR that batches every feature/bugfix PR merged into `develo
 - Never pass `--verbose`: it prints the trunk session token.
 
 **Consuming apps** pin the pushed tag of the public repo per subspec: `pod 'ForYouAndMe/Core', :git => 'https://github.com/4YouandMeData/4YouandMeiOS.git', :tag => '<released X.Y.Z>'`, plus the matching `ForYouAndMe/Terra` line where the host uses Terra (never copy a literal from docs). Only a bare version pin would need the version on trunk. After a release, consuming apps update the tag and run `pod update ForYouAndMe`.
-
-## CI/CD
-
-There is no CI gate: `azure-pipelines.yml` was last changed in 2020, there is no `bitbucket-pipelines.yml`, and `bb pr checks` reports no status checks on Bitbucket PRs. Run the tests locally before merging or releasing.

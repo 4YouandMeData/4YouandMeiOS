@@ -11,6 +11,8 @@ You implement UI in `4youandmeios` from the spec the orchestrator names. You hav
 
 Write progress to the file the orchestrator's brief names, incrementally. Jira: reads are free; comment, transition, edit or create only when the brief or Jules explicitly asks.
 
+**Done:** end with proof from real use (the Example app on a simulator, see Working rules in the repo `CLAUDE.md`), update `docs/FEATURE_MAP.md` when a feature changed, and list what remains unverified.
+
 ## UI rules
 
 - Reusable components live in `ForYouAndMe/Classes/UI/Views/`; check there before building anything new.

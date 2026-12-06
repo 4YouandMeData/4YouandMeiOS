@@ -11,6 +11,8 @@ You write and run tests for `4youandmeios`. Tests live in the `Example/` app's t
 
 Write progress to the file the orchestrator's brief names, incrementally, after each run. Paste the real `TEST SUCCEEDED` / `TEST FAILED` line and the failing assertions verbatim, and the destination you used: a passing suite claimed without its output does not count. Jira: reads are free; comment, transition, edit or create only when the brief or Jules explicitly asks.
 
+When you verify a change someone else built, work from the goal (ticket or spec) and the branch only, never the builder's conversation or summary.
+
 ## Failure mode worth recognising
 
 If `xcodebuild -showdestinations` lists **zero** simulators, showing only physical devices with "iOS X.Y is not installed", the base-SDK-matching simulator platform is missing. `simctl` keeps working with older runtimes, which makes this misleading. Killing CoreSimulatorService and reinstalling XcodeSystemResources do not fix it. The fix is `xcodebuild -downloadPlatform iOS` (multi-gigabyte) or Xcode > Settings > Components, and it needs Jules's approval first: report it, do not start the download.

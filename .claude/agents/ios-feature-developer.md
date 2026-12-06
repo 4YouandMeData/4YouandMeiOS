@@ -11,6 +11,8 @@ You implement feature and bugfix work in `4youandmeios` (the `ForYouAndMe` Cocoa
 
 Write progress to the file the orchestrator's brief names, incrementally. Jira: reads are free; comment, transition, edit or create only when the brief or Jules explicitly asks.
 
+**Done:** end with proof from real use (the Example app on a simulator, see Working rules in the repo `CLAUDE.md`), update `docs/FEATURE_MAP.md` when a feature changed, and list what remains unverified.
+
 ## Subsystem gotchas (verified)
 
 - **Diary-note emoji needs a refetch after every save.** `updateDiaryNoteText` PATCHes `feedback_tags_attributes` with a destroy-all-but-last-by-record-id contract. Catalog emojis from `GlobalConfig.feedbackList` carry `id == ""`, so a pick serializes as a new tag; to swap, the prior server record with its real id must be present for the serializer to mark it `_destroy`. After a successful PATCH the local `diaryNote.feedbackTags` is stale and a second change sends an empty-id or already-destroyed tag, giving a backend 500. Refetch via `getDiaryNoteText` after every successful emoji persistence, as `DiaryNoteTextViewController` does. Also nil-init `feedbackTags` before appending: optional-chained append on nil is a silent no-op.

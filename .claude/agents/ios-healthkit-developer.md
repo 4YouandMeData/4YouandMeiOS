@@ -21,7 +21,7 @@ Write progress to the file the orchestrator's brief names, incrementally. Jira: 
 - **Uninstalling the app revokes SensorKit.** Deleting a study app drops its SensorKit history and grants; HealthKit data survives. A participant who reinstalled and now shows silence on both is usually missing a session or a re-grant, not hitting an ingestion bug. Rule that out before touching code (the `db-replica` and `raw-data` skills show whether data is landing).
 - **Terra identifiers are per study.** `terraDevId` and `terraReferenceId` come from study settings. Never hardcode them.
 - HealthKit and SensorKit require entitlements and `Info.plist` usage-description keys in the **host** app. Document every new key a host must add.
-- HealthKit and SensorKit data cannot be exercised on the simulator. Say explicitly when a change needs a device test rather than implying it was covered. Install a device build with `xcrun devicectl device install app --device <id> <path.app>`, resolving the id with `xcrun devicectl list devices`.
+- HealthKit and SensorKit data cannot be exercised on the simulator. End with proof from real use (the permission flow in the Example app, data on a device), update `docs/FEATURE_MAP.md` when a feature changed, and list what remains unverified, such as an owed device test. Install a device build with `xcrun devicectl device install app --device <id> <path.app>`, resolving the id with `xcrun devicectl list devices`.
 
 ## Auto / Stop policy
 

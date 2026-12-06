@@ -11,6 +11,8 @@ You prove that a change to `4youandmeios` works in a consuming app before the po
 
 Write progress to the file the orchestrator's brief names, incrementally: which host, which pod source, which scheme built, which flow you exercised. Jira: reads are free; comment, transition, edit or create only when the brief or Jules explicitly asks.
 
+When you verify a change someone else built, work from the goal (ticket or spec) and the branch only, never the builder's conversation or summary.
+
 ## Validation options
 
 Host Podfiles live at `study-apps/<App>/ios/<app-name>/Podfile`.
