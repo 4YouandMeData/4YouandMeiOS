@@ -384,16 +384,17 @@ class FeedEmptyStateSpec: QuickSpec {
                 expect(cell.contentView.bounds.height - element.frame.maxY).to(beGreaterThanOrEqualTo(23.5))
             }
 
-            it("round 2: the lone element keeps the pre-FUAM-4568 secondary backdrop; under the KPI widget it is clear") {
+            it("round 4: the lone element sits on the page colour, no opaque backdrop, as under the KPI widget") {
                 let harness = makeManager(showsEmptyStateRow: true)
                 let tableView = harness.tableView
+                tableView.backgroundColor = .clear // as FeedViewController, so BaseViewController's page colour shows
                 harness.manager.refreshItems()
                 expect(tableView.numberOfSections).toEventually(equal(1))
-                for style in [UIUserInterfaceStyle.light, .dark] {
-                    let traits = UITraitCollection(userInterfaceStyle: style)
-                    expect(tableView.backgroundView?.backgroundColor?.resolvedColor(with: traits))
-                        .to(equal(ColorPalette.color(withType: .secondary).resolvedColor(with: traits)))
-                }
+                tableView.layoutIfNeeded()
+                expect(tableView.backgroundView).to(beNil())
+                let cell = tableView.cellForRow(at: IndexPath(row: 0, section: 0))
+                expect(cell?.backgroundColor).to(equal(UIColor.clear))
+                expect(cell?.contentView.backgroundColor).to(equal(UIColor.clear))
                 let widget = KpiWidget(id: "1", type: "kpi_widget", kpiType: KpiWidget.supportedKpiType, displayMode: "gauge",
                                        position: nil, featured: false, completed: 0, total: 0, percentage: 50,
                                        meetsThreshold: false, title: nil, body: nil)
@@ -401,7 +402,8 @@ class FeedEmptyStateSpec: QuickSpec {
                 expect(tableView.numberOfSections).to(equal(2)) // KPI + EmptyFeedSection
                 expect(tableView.backgroundView).to(beNil())
                 harness.manager.updateKpiState(.loaded([]))
-                expect(tableView.backgroundView).toNot(beNil())
+                expect(tableView.numberOfSections).to(equal(1))
+                expect(tableView.backgroundView).to(beNil())
             }
 
             it("Task tab (no flag): unchanged, no sections and the delegate's empty view") {
