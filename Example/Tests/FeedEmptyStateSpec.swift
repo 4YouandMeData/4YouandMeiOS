@@ -384,10 +384,12 @@ class FeedEmptyStateSpec: QuickSpec {
                 expect(cell.contentView.bounds.height - element.frame.maxY).to(beGreaterThanOrEqualTo(23.5))
             }
 
-            it("round 4: the lone element sits on the page colour, no opaque backdrop, as under the KPI widget") {
+            // Round 4 (P4): only FeedListManager's side is checked here. The page colour itself (FeedViewController's
+            // clear table over BaseViewController's secondary_background_color) is unreachable from the test host:
+            // BaseViewController.init reads Services.shared, whose navigator/repository are private(set) and nil here.
+            it("round 4: FeedListManager sets no backdrop view and keeps the row clear, alone or under the KPI widget") {
                 let harness = makeManager(showsEmptyStateRow: true)
                 let tableView = harness.tableView
-                tableView.backgroundColor = .clear // as FeedViewController, so BaseViewController's page colour shows
                 harness.manager.refreshItems()
                 expect(tableView.numberOfSections).toEventually(equal(1))
                 tableView.layoutIfNeeded()
