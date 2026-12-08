@@ -43,9 +43,8 @@ enum FeedEmptyState: Equatable {
 
 final class FeedEmptyStateView: UIView {
 
-    /// FUAM-4568 round 8: the Figma icon : cap-height proportion (16 pt icon over a 7.13 pt rendered cap,
-    /// 2.244) applied to Helvetica 12 (cap 8.607): 19.3, rounded. Scaled with the text (same metrics).
-    static let refreshIconSize: CGFloat = 19.0
+    /// FUAM-4568: 16 pt at the default text size (Jules, 2026-12-08), scaled with the refresh text.
+    static let refreshIconSize: CGFloat = 16.0
 
     private let titleLabel = UILabel()
     private let bodyLabel = UILabel()
@@ -104,7 +103,7 @@ final class FeedEmptyStateView: UIView {
         self.bodyLabel.attributedText = Self.attributed(state.body, font: Self.font(size: 14.0, bold: false),
                                                         lineHeight: 1.3, color: .primaryText)
         if let refresh = state.refresh {
-            let font = Self.font(size: 12.0, bold: false)
+            let font = Self.refreshFont(size: 12.0)
             self.refreshLabel.attributedText = Self.attributed(refresh, font: font, lineHeight: 1.8, color: .primaryMenu)
             self.iconCentreConstraint?.constant = -Self.baselineOffset(font: font, lineHeight: 1.8) - font.capHeight / 2.0
         }
@@ -119,6 +118,13 @@ final class FeedEmptyStateView: UIView {
         if previousTraitCollection?.preferredContentSizeCategory != self.traitCollection.preferredContentSizeCategory {
             self.display(state: self.state)
         }
+    }
+
+    /// The refresh line in a medium weight (the hosts ship Helvetica Regular and Bold only): Helvetica Neue
+    /// Medium, built into iOS, on the same Dynamic Type curve; the study face if it cannot be created.
+    static func refreshFont(size: CGFloat) -> UIFont {
+        guard let medium = UIFont(name: "HelveticaNeue-Medium", size: size) else { return self.font(size: size, bold: false) }
+        return UIFontMetrics.default.scaledFont(for: medium)
     }
 
     /// The design's bold title / semibold text at the design size, in the study's `.paragraphBold` family,

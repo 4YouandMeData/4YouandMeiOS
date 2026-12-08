@@ -607,7 +607,7 @@ class FeedEmptyStateSpec: QuickSpec {
                 expect(keys.isSubset(of: Mapper.optionalStringKeys)).to(beTrue())
             }
 
-            it("round 8: design sizes 17 / 14 / 12, 19 pt icon, 8 pt corner radius like the feed cards") {
+            it("round 9: design sizes 17 / 14 / 12, refresh line in Helvetica Neue Medium, 16 pt icon, 8 pt radius") {
                 setStrings([.tabFeedEmptyTitle: "T", .tabFeedEmptySubtitle: "B", .tabFeedEmptyRefresh: "R"])
                 let view = FeedEmptyStateView()
                 view.display(state: .nothingYet)
@@ -618,7 +618,10 @@ class FeedEmptyStateSpec: QuickSpec {
                     .compactMap { ($0.attributedText?.attribute(.font, at: 0, effectiveRange: nil) as? UIFont)?.pointSize }
                 expect(sizes).to(equal([17, 14, 12].map { UIFontMetrics.default.scaledValue(for: $0) }))
                 let icon = descendants(view).compactMap { $0 as? UIImageView }.first
-                let iconSize = UIFontMetrics.default.scaledValue(for: 19) // 19 pt at the default text size
+                let refreshFont = descendants(view).compactMap { $0 as? UILabel }.last?
+                    .attributedText?.attribute(.font, at: 0, effectiveRange: nil) as? UIFont
+                expect(refreshFont?.fontName).to(equal("HelveticaNeue-Medium"))
+                let iconSize = UIFontMetrics.default.scaledValue(for: 16) // 16 pt at the default text size
                 expect(icon?.frame.size).to(equal(CGSize(width: iconSize, height: iconSize)))
                 expect(view.layer.cornerRadius).to(equal(8))
                 expect(view.layer.shadowOpacity).to(equal(0))
