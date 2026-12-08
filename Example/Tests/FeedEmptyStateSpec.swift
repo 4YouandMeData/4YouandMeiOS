@@ -384,6 +384,68 @@ class FeedEmptyStateSpec: QuickSpec {
                 expect(cell.contentView.bounds.height - element.frame.maxY).to(beGreaterThanOrEqualTo(23.5))
             }
 
+            func kpiWidget() -> KpiWidget {
+                return KpiWidget(id: "1", type: "kpi_widget", kpiType: KpiWidget.supportedKpiType, displayMode: "gauge",
+                                 position: nil, featured: false, completed: 0, total: 0, percentage: 50,
+                                 meetsThreshold: false, title: nil, body: nil)
+            }
+
+            it("round 5: under the KPI widget the element centres between the widget and the bottom of the visible area") {
+                let harness = makeManager(showsEmptyStateRow: true, tableHeight: 800)
+                let tableView = harness.tableView
+                harness.manager.refreshItems()
+                expect(tableView.numberOfSections).toEventually(equal(1))
+                harness.manager.updateKpiState(.loaded([kpiWidget()]))
+                expect(tableView.numberOfSections).to(equal(2)) // KPI + EmptyFeedSection
+                tableView.reloadData() // FeedViewController.viewDidLayoutSubviews reloads after layout
+                tableView.layoutIfNeeded()
+                let kpiRow = tableView.rectForRow(at: IndexPath(row: 0, section: 0))
+                let emptyRow = tableView.rectForRow(at: IndexPath(row: 0, section: 1))
+                expect(kpiRow.height).to(beGreaterThan(0))
+                expect(emptyRow.minY).to(beGreaterThanOrEqualTo(kpiRow.maxY))
+                // The row reaches the bottom of the visible area (800 pt table, no insets in the harness).
+                expect(emptyRow.maxY).to(beCloseTo(800, within: 0.5))
+                guard let cell = tableView.cellForRow(at: IndexPath(row: 0, section: 1)),
+                      let element = cell.contentView.subviews.first else {
+                    fail("Empty-state row not rendered")
+                    return
+                }
+                // Centred in the row, so well below the old 24 pt top alignment.
+                expect(element.frame.midY).to(beCloseTo(cell.contentView.bounds.midY, within: 0.5))
+                expect(element.frame.minY).to(beGreaterThan(48))
+            }
+
+            it("round 5: under the KPI widget, content taller than the space keeps 24 pt margins and scrolls") {
+                let savedMap = StringsProvider.fullStringMap
+                defer { StringsProvider.initialize(withFullStringMap: savedMap, requiredStringMap: requiredMap(from: savedMap)) }
+                StringsProvider.initialize(withFullStringMap: [:], requiredStringMap: [
+                    .tabFeedEmptyTitle: String(repeating: "Nothing to do yet ", count: 5),
+                    .tabFeedEmptySubtitle: String(repeating: "New activities will appear here as soon as they are scheduled. ", count: 5),
+                    .tabFeedEmptyRefresh: String(repeating: "Pull down to refresh ", count: 5)
+                ])
+                let harness = makeManager(showsEmptyStateRow: true, tableHeight: 400)
+                let tableView = harness.tableView
+                harness.manager.refreshItems()
+                expect(tableView.numberOfSections).toEventually(equal(1))
+                harness.manager.updateKpiState(.loaded([kpiWidget()]))
+                tableView.reloadData()
+                tableView.layoutIfNeeded()
+                let emptyRow = tableView.rectForRow(at: IndexPath(row: 0, section: 1))
+                expect(emptyRow.maxY).to(beGreaterThan(tableView.bounds.height))
+                expect(tableView.contentSize.height).to(beGreaterThan(tableView.bounds.height))
+                guard let cell = tableView.cellForRow(at: IndexPath(row: 0, section: 1)),
+                      let element = cell.contentView.subviews.first else {
+                    fail("Empty-state row not rendered")
+                    return
+                }
+                let fitting = element.systemLayoutSizeFitting(CGSize(width: element.bounds.width, height: 0),
+                                                              withHorizontalFittingPriority: .required,
+                                                              verticalFittingPriority: .fittingSizeLevel)
+                expect(element.frame.height).to(beCloseTo(fitting.height, within: 0.5))
+                expect(element.frame.minY).to(beCloseTo(24, within: 0.5))
+                expect(cell.contentView.bounds.height - element.frame.maxY).to(beCloseTo(24, within: 0.5))
+            }
+
             // Round 4 (P4): only FeedListManager's side is checked here. The page colour itself (FeedViewController's
             // clear table over BaseViewController's secondary_background_color) is unreachable from the test host:
             // BaseViewController.init reads Services.shared, whose navigator/repository are private(set) and nil here.
@@ -456,10 +518,26 @@ class FeedEmptyStateSpec: QuickSpec {
                 expect(keys.isSubset(of: Mapper.optionalStringKeys)).to(beTrue())
             }
 
+            it("round 5: design sizes +1 pt (16 / 13 / 11), 18 pt icon, 8 pt corner radius like the feed cards") {
+                setStrings([.tabFeedEmptyTitle: "T", .tabFeedEmptySubtitle: "B", .tabFeedEmptyRefresh: "R"])
+                let view = FeedEmptyStateView()
+                view.display(state: .nothingYet)
+                view.frame = CGRect(x: 0, y: 0, width: 327, height: 400)
+                view.layoutIfNeeded()
+                func descendants(_ root: UIView) -> [UIView] { root.subviews + root.subviews.flatMap(descendants) }
+                let sizes = descendants(view).compactMap { $0 as? UILabel }
+                    .compactMap { ($0.attributedText?.attribute(.font, at: 0, effectiveRange: nil) as? UIFont)?.pointSize }
+                expect(sizes).to(equal([16, 13, 11].map { UIFontMetrics.default.scaledValue(for: $0) }))
+                let icon = descendants(view).compactMap { $0 as? UIImageView }.first
+                expect(icon?.frame.size).to(equal(CGSize(width: 18, height: 18)))
+                expect(view.layer.cornerRadius).to(equal(8))
+                expect(view.layer.shadowOpacity).to(equal(0))
+            }
+
             it("uses the study's font family, bold for the title") {
                 let family = FontPalette.baseFont(forStyle: .paragraphBold).familyName
-                let title = FeedEmptyStateView.font(size: 15, bold: true)
-                let body = FeedEmptyStateView.font(size: 12, bold: false)
+                let title = FeedEmptyStateView.font(size: 16, bold: true)
+                let body = FeedEmptyStateView.font(size: 13, bold: false)
                 expect(title.familyName).to(equal(family))
                 expect(body.familyName).to(equal(family))
                 expect(title.fontDescriptor.symbolicTraits.contains(.traitBold)).to(beTrue())
@@ -474,8 +552,8 @@ class FeedEmptyStateSpec: QuickSpec {
                 FontPalette.initialize(withFontStyleMap: [.paragraphBold: FontStyleData(font: bold, lineSpacing: 5, uppercase: false)])
                 // The test host runs with no study font map (system-font path elsewhere in this spec).
                 defer { FontPalette.initialize(withFontStyleMap: [:]) }
-                let title = FeedEmptyStateView.font(size: 15, bold: true)
-                let body = FeedEmptyStateView.font(size: 12, bold: false)
+                let title = FeedEmptyStateView.font(size: 16, bold: true)
+                let body = FeedEmptyStateView.font(size: 13, bold: false)
                 expect(title.fontName).to(equal("Helvetica-Bold"))
                 expect(body.fontName).to(equal("Helvetica"))
                 expect(FeedEmptyStateView.weight(of: title)).to(beGreaterThan(FeedEmptyStateView.weight(of: body)))

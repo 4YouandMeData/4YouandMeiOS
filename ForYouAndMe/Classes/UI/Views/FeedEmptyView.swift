@@ -52,7 +52,7 @@ final class FeedEmptyStateView: UIView {
     init() {
         super.init(frame: .zero)
         self.backgroundColor = ColorPalette.color(withType: .secondary)
-        self.layer.cornerRadius = 4.0
+        self.layer.cornerRadius = 8.0 // as the feed cards
 
         let stackView = UIStackView(arrangedSubviews: [self.titleLabel, self.bodyLabel, self.refreshRow])
         stackView.axis = .vertical
@@ -63,7 +63,7 @@ final class FeedEmptyStateView: UIView {
         let iconView = UIImageView(image: ImagePalette.templateImage(withName: .arrowDownCircle))
         iconView.tintColor = ColorPalette.color(withType: .primaryMenu)
         iconView.contentMode = .scaleAspectFit
-        iconView.autoSetDimensions(to: CGSize(width: 16.0, height: 16.0))
+        iconView.autoSetDimensions(to: CGSize(width: 18.0, height: 18.0))
         let rowStack = UIStackView(arrangedSubviews: [iconView, self.refreshLabel])
         rowStack.axis = .horizontal
         rowStack.alignment = .center
@@ -84,12 +84,12 @@ final class FeedEmptyStateView: UIView {
 
     func display(state: FeedEmptyState) {
         self.state = state
-        self.titleLabel.attributedText = Self.attributed(state.title, font: Self.font(size: 15.0, bold: true),
+        self.titleLabel.attributedText = Self.attributed(state.title, font: Self.font(size: 16.0, bold: true),
                                                          lineHeight: 1.35, color: .gradientPrimaryEnd)
-        self.bodyLabel.attributedText = Self.attributed(state.body, font: Self.font(size: 12.0, bold: false),
+        self.bodyLabel.attributedText = Self.attributed(state.body, font: Self.font(size: 13.0, bold: false),
                                                         lineHeight: 1.3, color: .primaryText)
         if let refresh = state.refresh {
-            self.refreshLabel.attributedText = Self.attributed(refresh, font: Self.font(size: 10.0, bold: false),
+            self.refreshLabel.attributedText = Self.attributed(refresh, font: Self.font(size: 11.0, bold: false),
                                                                lineHeight: 1.8, color: .primaryMenu)
         }
         // A hidden arranged subview also drops the stack spacing above it.

@@ -276,11 +276,15 @@ class FeedListManager: NSObject {
         return sections
     }
     
-    /// FUAM-4568: the empty element alone fills the visible area below the table header, so it centres there.
-    private var emptyStateMinimumHeight: CGFloat {
-        guard self.sections.count == 1 else { return 0 }
+    /// FUAM-4568: the empty element's row fills the visible area below what precedes it (the table header when
+    /// alone, the KPI widget otherwise), so the element centres there; taller content grows the row and scrolls.
+    private func emptyStateMinimumHeight(at indexPath: IndexPath) -> CGFloat {
         let tableView = self.tableView
-        let used = (tableView.tableHeaderView?.frame.height ?? 0) + (tableView.tableFooterView?.frame.height ?? 0)
+        // The row's top (its section header is zero-height): the table header when alone, else the previous
+        // section's footer. Not `rectForRow`, which would size this very row and re-enter cellForRow.
+        let top = indexPath.section == 0 ? tableView.rectForHeader(inSection: 0).maxY
+            : tableView.rectForFooter(inSection: indexPath.section - 1).maxY
+        let used = (tableView.tableFooterView?.frame.height ?? 0) + top
             + tableView.adjustedContentInset.top + tableView.adjustedContentInset.bottom + tableView.safeAreaInsets.bottom
         return max(0, tableView.bounds.height - used)
     }
@@ -873,7 +877,7 @@ extension FeedListManager: UITableViewDataSource {
                 return UITableViewCell()
             }
             cell.display(state: FeedEmptyState(hasActiveCompletion: self.repository.hasActiveFeedCompletion),
-                         minimumHeight: self.emptyStateMinimumHeight)
+                         minimumHeight: self.emptyStateMinimumHeight(at: indexPath))
             return cell
         } else if let quickActivitySection = section as? QuickActivitySection {
             
@@ -1028,9 +1032,9 @@ extension FeedListManager: UITableViewDelegate {
     }
     
     func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
-        // FUAM-4568: no grouped-style gap above the lone empty element, so its row height is exact.
-        return self.sections.count == 1 && self.sections[section] is EmptyFeedSection
-            ? CGFloat.leastNormalMagnitude : UITableView.automaticDimension
+        // FUAM-4568: no grouped-style gap above the empty element (it has no header text), so its row's top, and
+        // the visible space it centres in, are exact rather than an estimated header height.
+        return self.sections[section] is EmptyFeedSection ? CGFloat.leastNormalMagnitude : UITableView.automaticDimension
     }
     
     func tableView(_ tableView: UITableView, viewForFooterInSection section: Int) -> UIView? {
