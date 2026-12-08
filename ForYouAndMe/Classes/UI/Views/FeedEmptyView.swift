@@ -43,11 +43,16 @@ enum FeedEmptyState: Equatable {
 
 final class FeedEmptyStateView: UIView {
 
+    /// FUAM-4568 round 8: the Figma icon : cap-height proportion (16 pt icon over a 7.13 pt rendered cap,
+    /// 2.244) applied to Helvetica 12 (cap 8.607): 19.3, rounded. Scaled with the text (same metrics).
+    static let refreshIconSize: CGFloat = 19.0
+
     private let titleLabel = UILabel()
     private let bodyLabel = UILabel()
     private let refreshLabel = UILabel()
     private let refreshRow = UIView()
     private var iconConstraints: [NSLayoutConstraint] = []
+    private var iconCentreConstraint: NSLayoutConstraint?
     private var state: FeedEmptyState = .nothingYet
 
     init() {
@@ -64,11 +69,20 @@ final class FeedEmptyStateView: UIView {
         let iconView = UIImageView(image: ImagePalette.templateImage(withName: .arrowDownCircle))
         iconView.tintColor = ColorPalette.color(withType: .primaryMenu)
         iconView.contentMode = .scaleAspectFit
-        self.iconConstraints = iconView.autoSetDimensions(to: CGSize(width: 18.0, height: 18.0))
-        let rowStack = UIStackView(arrangedSubviews: [iconView, self.refreshLabel])
+        self.iconConstraints = iconView.autoSetDimensions(to: CGSize(width: Self.refreshIconSize, height: Self.refreshIconSize))
+        // The icon sits in a slot as tall as the text and is centred on the first line's capitals (round 8):
+        // centring on the line box left it about 2 pt high against the glyphs.
+        let iconSlot = UIView()
+        iconSlot.addSubview(iconView)
+        iconView.autoPinEdge(toSuperviewEdge: .leading)
+        iconView.autoPinEdge(toSuperviewEdge: .trailing)
+        let rowStack = UIStackView(arrangedSubviews: [iconSlot, self.refreshLabel])
         rowStack.axis = .horizontal
-        rowStack.alignment = .center
+        rowStack.alignment = .fill
         rowStack.spacing = 8.0
+        let iconCentre = iconView.centerYAnchor.constraint(equalTo: self.refreshLabel.firstBaselineAnchor)
+        iconCentre.isActive = true
+        self.iconCentreConstraint = iconCentre
         self.refreshRow.addSubview(rowStack)
         rowStack.autoPinEdge(toSuperviewEdge: .top)
         rowStack.autoPinEdge(toSuperviewEdge: .bottom)
@@ -85,16 +99,17 @@ final class FeedEmptyStateView: UIView {
 
     func display(state: FeedEmptyState) {
         self.state = state
-        self.titleLabel.attributedText = Self.attributed(state.title, font: Self.font(size: 16.0, bold: true),
+        self.titleLabel.attributedText = Self.attributed(state.title, font: Self.font(size: 17.0, bold: true),
                                                          lineHeight: 1.35, color: .gradientPrimaryEnd)
-        self.bodyLabel.attributedText = Self.attributed(state.body, font: Self.font(size: 13.0, bold: false),
+        self.bodyLabel.attributedText = Self.attributed(state.body, font: Self.font(size: 14.0, bold: false),
                                                         lineHeight: 1.3, color: .primaryText)
         if let refresh = state.refresh {
-            self.refreshLabel.attributedText = Self.attributed(refresh, font: Self.font(size: 11.0, bold: false),
-                                                               lineHeight: 1.8, color: .primaryMenu)
+            let font = Self.font(size: 12.0, bold: false)
+            self.refreshLabel.attributedText = Self.attributed(refresh, font: font, lineHeight: 1.8, color: .primaryMenu)
+            self.iconCentreConstraint?.constant = -Self.baselineOffset(font: font, lineHeight: 1.8) - font.capHeight / 2.0
         }
-        // 18 pt at the default size, scaled like the refresh text (no cap).
-        self.iconConstraints.forEach { $0.constant = UIFontMetrics.default.scaledValue(for: 18.0) }
+        // Scaled on the refresh text's curve (`font(size:bold:)` uses UIFontMetrics.default too), no cap.
+        self.iconConstraints.forEach { $0.constant = UIFontMetrics.default.scaledValue(for: Self.refreshIconSize) }
         // A hidden arranged subview also drops the stack spacing above it.
         self.refreshRow.isHidden = state.refresh == nil
     }
@@ -141,6 +156,12 @@ final class FeedEmptyStateView: UIView {
     }
 
     /// `lineHeight` is the Figma ratio to the point size.
+    /// A fixed line height puts the glyphs at the bottom of the line; Figma centres them. This lift re-centres
+    /// them (drawn above the label's `firstBaselineAnchor`, which does not include it).
+    private static func baselineOffset(font: UIFont, lineHeight: CGFloat) -> CGFloat {
+        return ((lineHeight * font.pointSize).rounded() - font.lineHeight) / 4.0
+    }
+
     private static func attributed(_ text: String,
                                    font: UIFont,
                                    lineHeight: CGFloat,
@@ -150,10 +171,8 @@ final class FeedEmptyStateView: UIView {
         let height = (lineHeight * font.pointSize).rounded()
         style.minimumLineHeight = height
         style.maximumLineHeight = height
-        // A fixed line height puts the glyphs at the bottom of the line; Figma centres them. This offset
-        // re-centres them, so the refresh text lines up with its icon.
         return NSAttributedString(string: text, attributes: [
-            .baselineOffset: (height - font.lineHeight) / 4.0,
+            .baselineOffset: self.baselineOffset(font: font, lineHeight: lineHeight),
             .font: font,
             .foregroundColor: ColorPalette.color(withType: color),
             .paragraphStyle: style

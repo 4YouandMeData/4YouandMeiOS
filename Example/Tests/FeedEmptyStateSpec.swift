@@ -607,7 +607,7 @@ class FeedEmptyStateSpec: QuickSpec {
                 expect(keys.isSubset(of: Mapper.optionalStringKeys)).to(beTrue())
             }
 
-            it("round 5: design sizes +1 pt (16 / 13 / 11), 18 pt icon, 8 pt corner radius like the feed cards") {
+            it("round 8: design sizes 17 / 14 / 12, 19 pt icon, 8 pt corner radius like the feed cards") {
                 setStrings([.tabFeedEmptyTitle: "T", .tabFeedEmptySubtitle: "B", .tabFeedEmptyRefresh: "R"])
                 let view = FeedEmptyStateView()
                 view.display(state: .nothingYet)
@@ -616,9 +616,9 @@ class FeedEmptyStateSpec: QuickSpec {
                 func descendants(_ root: UIView) -> [UIView] { root.subviews + root.subviews.flatMap(descendants) }
                 let sizes = descendants(view).compactMap { $0 as? UILabel }
                     .compactMap { ($0.attributedText?.attribute(.font, at: 0, effectiveRange: nil) as? UIFont)?.pointSize }
-                expect(sizes).to(equal([16, 13, 11].map { UIFontMetrics.default.scaledValue(for: $0) }))
+                expect(sizes).to(equal([17, 14, 12].map { UIFontMetrics.default.scaledValue(for: $0) }))
                 let icon = descendants(view).compactMap { $0 as? UIImageView }.first
-                let iconSize = UIFontMetrics.default.scaledValue(for: 18) // 18 pt at the default text size
+                let iconSize = UIFontMetrics.default.scaledValue(for: 19) // 19 pt at the default text size
                 expect(icon?.frame.size).to(equal(CGSize(width: iconSize, height: iconSize)))
                 expect(view.layer.cornerRadius).to(equal(8))
                 expect(view.layer.shadowOpacity).to(equal(0))
@@ -626,8 +626,8 @@ class FeedEmptyStateSpec: QuickSpec {
 
             it("uses the study's font family, bold for the title") {
                 let family = FontPalette.baseFont(forStyle: .paragraphBold).familyName
-                let title = FeedEmptyStateView.font(size: 16, bold: true)
-                let body = FeedEmptyStateView.font(size: 13, bold: false)
+                let title = FeedEmptyStateView.font(size: 17, bold: true)
+                let body = FeedEmptyStateView.font(size: 14, bold: false)
                 expect(title.familyName).to(equal(family))
                 expect(body.familyName).to(equal(family))
                 expect(title.fontDescriptor.symbolicTraits.contains(.traitBold)).to(beTrue())
@@ -642,8 +642,8 @@ class FeedEmptyStateSpec: QuickSpec {
                 FontPalette.initialize(withFontStyleMap: [.paragraphBold: FontStyleData(font: bold, lineSpacing: 5, uppercase: false)])
                 // The test host runs with no study font map (system-font path elsewhere in this spec).
                 defer { FontPalette.initialize(withFontStyleMap: [:]) }
-                let title = FeedEmptyStateView.font(size: 16, bold: true)
-                let body = FeedEmptyStateView.font(size: 13, bold: false)
+                let title = FeedEmptyStateView.font(size: 17, bold: true)
+                let body = FeedEmptyStateView.font(size: 14, bold: false)
                 expect(title.fontName).to(equal("Helvetica-Bold"))
                 expect(body.fontName).to(equal("Helvetica"))
                 expect(FeedEmptyStateView.weight(of: title)).to(beGreaterThan(FeedEmptyStateView.weight(of: body)))
