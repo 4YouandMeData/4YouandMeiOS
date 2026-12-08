@@ -384,8 +384,8 @@ class FeedEmptyStateSpec: QuickSpec {
                 expect(cell.contentView.bounds.height - element.frame.maxY).to(beGreaterThanOrEqualTo(23.5))
             }
 
-            func kpiWidget() -> KpiWidget {
-                return KpiWidget(id: "1", type: "kpi_widget", kpiType: KpiWidget.supportedKpiType, displayMode: "gauge",
+            func kpiWidget(id: String = "1") -> KpiWidget {
+                return KpiWidget(id: id, type: "kpi_widget", kpiType: KpiWidget.supportedKpiType, displayMode: "gauge",
                                  position: nil, featured: false, completed: 0, total: 0, percentage: 50,
                                  meetsThreshold: false, title: nil, body: nil)
             }
@@ -397,12 +397,11 @@ class FeedEmptyStateSpec: QuickSpec {
                 expect(tableView.numberOfSections).toEventually(equal(1))
                 harness.manager.updateKpiState(.loaded([kpiWidget()]))
                 expect(tableView.numberOfSections).to(equal(2)) // KPI + EmptyFeedSection
-                tableView.reloadData() // FeedViewController.viewDidLayoutSubviews reloads after layout
                 tableView.layoutIfNeeded()
                 let kpiRow = tableView.rectForRow(at: IndexPath(row: 0, section: 0))
                 let emptyRow = tableView.rectForRow(at: IndexPath(row: 0, section: 1))
                 expect(kpiRow.height).to(beGreaterThan(0))
-                expect(emptyRow.minY).to(beGreaterThanOrEqualTo(kpiRow.maxY))
+                expect(emptyRow.minY).to(beCloseTo(kpiRow.maxY, within: 0.5)) // no gap between widget and row
                 // The row reaches the bottom of the visible area (800 pt table, no insets in the harness).
                 expect(emptyRow.maxY).to(beCloseTo(800, within: 0.5))
                 guard let cell = tableView.cellForRow(at: IndexPath(row: 0, section: 1)),
@@ -413,6 +412,75 @@ class FeedEmptyStateSpec: QuickSpec {
                 // Centred in the row, so well below the old 24 pt top alignment.
                 expect(element.frame.midY).to(beCloseTo(cell.contentView.bounds.midY, within: 0.5))
                 expect(element.frame.minY).to(beGreaterThan(48))
+            }
+
+            it("round 6 (L2): with two KPI widgets the row starts below the second and reaches the visible bottom") {
+                let harness = makeManager(showsEmptyStateRow: true, tableHeight: 800)
+                let tableView = harness.tableView
+                harness.manager.refreshItems()
+                expect(tableView.numberOfSections).toEventually(equal(1))
+                harness.manager.updateKpiState(.loaded([kpiWidget(id: "1"), kpiWidget(id: "2")]))
+                expect(tableView.numberOfRows(inSection: 0)).to(equal(2))
+                tableView.layoutIfNeeded()
+                let secondKpi = tableView.rectForRow(at: IndexPath(row: 1, section: 0))
+                let emptyRow = tableView.rectForRow(at: IndexPath(row: 0, section: 1))
+                expect(emptyRow.minY).to(beCloseTo(secondKpi.maxY, within: 0.5))
+                expect(emptyRow.maxY).to(beCloseTo(800, within: 0.5))
+                let cell = tableView.cellForRow(at: IndexPath(row: 0, section: 1))
+                expect(cell?.contentView.subviews.first?.frame.midY).to(beCloseTo(emptyRow.height / 2, within: 0.5))
+            }
+
+            it("round 6 (L7): a reload while the refresh spinner is showing does not shorten the row") {
+                let harness = makeManager(showsEmptyStateRow: true, tableHeight: 800)
+                let tableView = harness.tableView
+                let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 375, height: 800))
+                window.rootViewController = harness.delegateSpy.presenter
+                window.isHidden = false
+                defer { window.isHidden = true }
+                harness.manager.refreshItems()
+                expect(tableView.numberOfSections).toEventually(equal(1))
+                tableView.refreshControl?.beginRefreshing()
+                tableView.layoutIfNeeded()
+                // Precondition: the spinner inset is applied (UIRefreshControl writes it into contentInset.top too).
+                expect(tableView.adjustedContentInset.top).to(beGreaterThan(0))
+                harness.manager.updateKpiState(.loaded([kpiWidget()])) // e.g. the forced KPI reload of the pull
+                let emptyRow = tableView.rectForRow(at: IndexPath(row: 0, section: 1))
+                expect(emptyRow.maxY).to(beCloseTo(800, within: 0.5))
+                tableView.refreshControl?.endRefreshing()
+            }
+
+            it("round 6 (L1): a Dynamic Type change re-measures the space and resizes the row without a full reload") {
+                let harness = makeManager(showsEmptyStateRow: true)
+                let tableView = harness.tableView
+                harness.manager.refreshItems()
+                expect(tableView.numberOfSections).toEventually(equal(1))
+                expect(tableView.rectForRow(at: IndexPath(row: 0, section: 0)).height).to(beCloseTo(490, within: 0.5))
+                // The header grows with the text size (as FeedTableViewHeader's labels do); no reloadData follows.
+                tableView.tableHeaderView = UIView(frame: CGRect(x: 0, y: 0, width: 375, height: 150))
+                NotificationCenter.default.post(name: NSNotification.Name.UIContentSizeCategoryDidChange, object: nil)
+                tableView.layoutIfNeeded()
+                expect(tableView.rectForRow(at: IndexPath(row: 0, section: 0)).height).to(beCloseTo(450, within: 0.5))
+            }
+
+            it("round 6 (L6): with a floating action button the element centres above it, alone and under the widget") {
+                let harness = makeManager(showsEmptyStateRow: true)
+                let tableView = harness.tableView
+                // As BaseViewController: a 56 pt button 16 pt above the bottom (no safe area in the harness).
+                let fab = UIView(frame: CGRect(x: 375 - 16 - 56, y: 600 - 16 - 56, width: 56, height: 56))
+                harness.delegateSpy.presenter.view.addSubview(fab)
+                harness.delegateSpy.floatingActionButton = fab
+                harness.manager.refreshItems()
+                expect(tableView.numberOfSections).toEventually(equal(1))
+                tableView.layoutIfNeeded()
+                // Ends 16 pt above the button's top (528 - 16 = 512), below the 110 pt header.
+                expect(tableView.rectForRow(at: IndexPath(row: 0, section: 0)).maxY).to(beCloseTo(512, within: 0.5))
+                harness.manager.updateKpiState(.loaded([kpiWidget()]))
+                tableView.layoutIfNeeded()
+                expect(tableView.rectForRow(at: IndexPath(row: 0, section: 1)).maxY).to(beCloseTo(512, within: 0.5))
+                // A hidden button no longer reserves space.
+                fab.isHidden = true
+                harness.manager.viewDidLayoutSubviews()
+                expect(tableView.rectForRow(at: IndexPath(row: 0, section: 1)).maxY).to(beCloseTo(600, within: 0.5))
             }
 
             it("round 5: under the KPI widget, content taller than the space keeps 24 pt margins and scrolls") {
@@ -428,7 +496,6 @@ class FeedEmptyStateSpec: QuickSpec {
                 harness.manager.refreshItems()
                 expect(tableView.numberOfSections).toEventually(equal(1))
                 harness.manager.updateKpiState(.loaded([kpiWidget()]))
-                tableView.reloadData()
                 tableView.layoutIfNeeded()
                 let emptyRow = tableView.rectForRow(at: IndexPath(row: 0, section: 1))
                 expect(emptyRow.maxY).to(beGreaterThan(tableView.bounds.height))
@@ -529,7 +596,8 @@ class FeedEmptyStateSpec: QuickSpec {
                     .compactMap { ($0.attributedText?.attribute(.font, at: 0, effectiveRange: nil) as? UIFont)?.pointSize }
                 expect(sizes).to(equal([16, 13, 11].map { UIFontMetrics.default.scaledValue(for: $0) }))
                 let icon = descendants(view).compactMap { $0 as? UIImageView }.first
-                expect(icon?.frame.size).to(equal(CGSize(width: 18, height: 18)))
+                let iconSize = UIFontMetrics.default.scaledValue(for: 18) // 18 pt at the default text size
+                expect(icon?.frame.size).to(equal(CGSize(width: iconSize, height: iconSize)))
                 expect(view.layer.cornerRadius).to(equal(8))
                 expect(view.layer.shadowOpacity).to(equal(0))
             }
@@ -621,6 +689,7 @@ private struct ListHarness {
 
 private final class EmptyDelegate: FeedListManagerDelegate {
     let presenter: UIViewController
+    var floatingActionButton: UIView?
     private(set) var emptyListCalls: [Bool] = []
     init(presenter: UIViewController) { self.presenter = presenter }
     func handleEmptyList(show: Bool) { self.emptyListCalls.append(show) }

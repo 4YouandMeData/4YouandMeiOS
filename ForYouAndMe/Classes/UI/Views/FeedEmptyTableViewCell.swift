@@ -43,6 +43,10 @@ final class FeedEmptyTableViewCell: UITableViewCell {
 
     func display(state: FeedEmptyState, minimumHeight: CGFloat = 0.0) {
         self.stateView.display(state: state)
+        self.update(minimumHeight: minimumHeight)
+    }
+    
+    func update(minimumHeight: CGFloat) {
         self.minimumHeightConstraint?.constant = minimumHeight
     }
 }

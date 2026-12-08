@@ -171,12 +171,17 @@ protocol FeedListManagerDelegate: AnyObject {
     /// Return true if the given survey is the "Daily Inputs" one (SABA rule).
     /// Default: false.
     func isDailyInputsSurvey(_ survey: Survey) -> Bool
+    
+    /// FUAM-4568: the floating action button over the list, when shown; the empty element centres above it.
+    /// Default: nil.
+    var floatingActionButton: UIView? { get }
 }
 
 extension FeedListManagerDelegate {
     func onListRefresh() {}
     func onPullToRefresh() {}
     func isDailyInputsSurvey(_ survey: Survey) -> Bool { false }
+    var floatingActionButton: UIView? { nil }
 }
 
 protocol FeedListSection {
@@ -276,17 +281,46 @@ class FeedListManager: NSObject {
         return sections
     }
     
-    /// FUAM-4568: the empty element's row fills the visible area below what precedes it (the table header when
-    /// alone, the KPI widget otherwise), so the element centres there; taller content grows the row and scrolls.
-    private func emptyStateMinimumHeight(at indexPath: IndexPath) -> CGFloat {
+    /// FUAM-4568: the empty element's row fills the visible space below what precedes it (the table header when
+    /// alone, the KPI widget otherwise) and above the tab bar, or above the floating action button when shown,
+    /// so the element centres there; taller content grows the row and scrolls. Read by cellForRow, measured
+    /// after layout by `refreshEmptyStateMinimumHeight`.
+    private var emptyStateMinimumHeight: CGFloat = 0
+    
+    private var emptyStateIndexPath: IndexPath? {
+        return self.sections.firstIndex { $0 is EmptyFeedSection }.map { IndexPath(row: 0, section: $0) }
+    }
+    
+    /// Re-measures after layout and resizes only the empty row when the value changed (or when forced, for a
+    /// Dynamic Type change that resizes the element itself). Skipped while a row above the element is off
+    /// screen: measuring it would size, and start the play-once gauge of, a KPI cell nobody sees.
+    private func refreshEmptyStateMinimumHeight(forceReload: Bool = false) {
+        guard self.showsEmptyStateRow, let indexPath = self.emptyStateIndexPath else { return }
         let tableView = self.tableView
-        // The row's top (its section header is zero-height): the table header when alone, else the previous
-        // section's footer. Not `rectForRow`, which would size this very row and re-enter cellForRow.
+        tableView.layoutIfNeeded()
+        let visibleRows = Set(tableView.indexPathsForVisibleRows ?? [])
+        let rowsAbove = (0..<indexPath.section).flatMap { section in
+            (0..<tableView.numberOfRows(inSection: section)).map { IndexPath(row: $0, section: section) }
+        }
+        guard rowsAbove.allSatisfy(visibleRows.contains) else { return }
+        // The row's top (its section header is zero-height). Not `rectForRow`, which would size this very row.
         let top = indexPath.section == 0 ? tableView.rectForHeader(inSection: 0).maxY
             : tableView.rectForFooter(inSection: indexPath.section - 1).maxY
-        let used = (tableView.tableFooterView?.frame.height ?? 0) + top
-            + tableView.adjustedContentInset.top + tableView.adjustedContentInset.bottom + tableView.safeAreaInsets.bottom
-        return max(0, tableView.bounds.height - used)
+        // No top inset: with `contentInsetAdjustmentBehavior = .never` the only one is the pull-to-refresh
+        // spinner's, which UIRefreshControl writes into `contentInset.top` itself (60 pt while refreshing) and
+        // removes with an animation, so reading it would shorten the row around every pull.
+        var bottom = tableView.bounds.height - tableView.contentInset.bottom - tableView.safeAreaInsets.bottom
+        if let fab = self.delegate?.floatingActionButton, fab.superview != nil, !fab.isHidden {
+            let fabTop = tableView.convert(fab.bounds, from: fab).minY - tableView.bounds.minY
+            bottom = min(bottom, fabTop - 16.0)
+        }
+        let value = max(0, bottom - top - (tableView.tableFooterView?.frame.height ?? 0))
+        guard forceReload || abs(value - self.emptyStateMinimumHeight) > 0.5 else { return }
+        self.emptyStateMinimumHeight = value
+        // Resize the row in place: `reloadRows` would leave the replaced cell on screen for a frame.
+        guard let cell = tableView.cellForRow(at: indexPath) as? FeedEmptyTableViewCell else { return }
+        cell.update(minimumHeight: value)
+        UIView.performWithoutAnimation { tableView.performBatchUpdates(nil) }
     }
     
 //    private var sections: [FeedListSection] { return self.content?.sections ?? [] }
@@ -368,6 +402,11 @@ class FeedListManager: NSObject {
                                                selector: #selector(self.applicationWillEnterForeground),
                                                name: UIApplication.willEnterForegroundNotification,
                                                object: nil)
+        // FUAM-4568: Dynamic Type resizes the empty element and the rows above it without a reload.
+        NotificationCenter.default.addObserver(self,
+                                               selector: #selector(self.contentSizeCategoryDidChange),
+                                               name: UIContentSizeCategory.didChangeNotification,
+                                               object: nil)
         
         // Error View
         delegate.presenter.view.addSubview(self.errorView)
@@ -409,6 +448,7 @@ class FeedListManager: NSObject {
         // Never show the background empty view and the EmptyFeedSection row together.
         self.delegate?.handleEmptyList(show: self.sections.isEmpty)
         self.tableView.reloadData()
+        self.refreshEmptyStateMinimumHeight()
     }
     
     public func viewDidLayoutSubviews() {
@@ -417,6 +457,7 @@ class FeedListManager: NSObject {
         if let footer = self.footerContainer, self.isSabaEffective {
             self.setTableFooterView(footer)
         }
+        self.refreshEmptyStateMinimumHeight()
     }
     
     // MARK: - Private Methods
@@ -508,6 +549,7 @@ class FeedListManager: NSObject {
         self.tableView.reloadData()
         self.tableView.sizeHeaderToFit()
         self.goToTop()
+        self.refreshEmptyStateMinimumHeight()
     }
     
     private func handleFetchEnd() {
@@ -778,6 +820,10 @@ class FeedListManager: NSObject {
         self.reloadItems()
     }
     
+    @objc private func contentSizeCategoryDidChange() {
+        self.refreshEmptyStateMinimumHeight(forceReload: true)
+    }
+    
     @objc private func applicationWillEnterForeground() {
         // FUAM-3990: refresh only if this screen is currently on screen (non-selected
         // tabs have their view out of the window hierarchy). If a request is already
@@ -877,7 +923,7 @@ extension FeedListManager: UITableViewDataSource {
                 return UITableViewCell()
             }
             cell.display(state: FeedEmptyState(hasActiveCompletion: self.repository.hasActiveFeedCompletion),
-                         minimumHeight: self.emptyStateMinimumHeight(at: indexPath))
+                         minimumHeight: self.emptyStateMinimumHeight)
             return cell
         } else if let quickActivitySection = section as? QuickActivitySection {
             

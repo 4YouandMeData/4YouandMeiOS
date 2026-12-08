@@ -47,6 +47,7 @@ final class FeedEmptyStateView: UIView {
     private let bodyLabel = UILabel()
     private let refreshLabel = UILabel()
     private let refreshRow = UIView()
+    private var iconConstraints: [NSLayoutConstraint] = []
     private var state: FeedEmptyState = .nothingYet
 
     init() {
@@ -63,7 +64,7 @@ final class FeedEmptyStateView: UIView {
         let iconView = UIImageView(image: ImagePalette.templateImage(withName: .arrowDownCircle))
         iconView.tintColor = ColorPalette.color(withType: .primaryMenu)
         iconView.contentMode = .scaleAspectFit
-        iconView.autoSetDimensions(to: CGSize(width: 18.0, height: 18.0))
+        self.iconConstraints = iconView.autoSetDimensions(to: CGSize(width: 18.0, height: 18.0))
         let rowStack = UIStackView(arrangedSubviews: [iconView, self.refreshLabel])
         rowStack.axis = .horizontal
         rowStack.alignment = .center
@@ -92,6 +93,8 @@ final class FeedEmptyStateView: UIView {
             self.refreshLabel.attributedText = Self.attributed(refresh, font: Self.font(size: 11.0, bold: false),
                                                                lineHeight: 1.8, color: .primaryMenu)
         }
+        // 18 pt at the default size, scaled like the refresh text (no cap).
+        self.iconConstraints.forEach { $0.constant = UIFontMetrics.default.scaledValue(for: 18.0) }
         // A hidden arranged subview also drops the stack spacing above it.
         self.refreshRow.isHidden = state.refresh == nil
     }
