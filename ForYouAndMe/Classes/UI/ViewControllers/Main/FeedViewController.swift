@@ -214,9 +214,6 @@ extension FeedViewController: FeedListManagerDelegate {
     
     var presenter: UIViewController { self }
     
-    /// FUAM-4568: the empty element centres above the FAB when the study shows one.
-    var floatingActionButton: UIView? { self.floatingButton.superview != nil ? self.floatingButton : nil }
-    
     func handleEmptyList(show: Bool) {
         // FUAM-4568: the empty Feed is an `EmptyFeedSection` row (FeedListManager `showsEmptyStateRow`).
     }

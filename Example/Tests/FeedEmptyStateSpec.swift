@@ -322,10 +322,22 @@ class FeedEmptyStateSpec: QuickSpec {
         }
 
         describe("empty Feed as a row (F3)") {
-            func makeManager(showsEmptyStateRow: Bool, tableHeight: CGFloat = 600) -> ListHarness {
-                let host = UIViewController()
+            // The table is in a window, as the selected Feed tab is (round 7, M3: nothing is measured off-window).
+            func makeManager(showsEmptyStateRow: Bool, tableHeight: CGFloat = 600, inWindow: Bool = true) -> ListHarness {
+                let host = LayoutForwardingHost()
+                // Attached to the app's scene, so a setNeedsLayout is flushed by the run loop as on device.
+                let window = (UIApplication.shared.connectedScenes.first as? UIWindowScene).map { UIWindow(windowScene: $0) }
+                    ?? UIWindow()
+                window.frame = CGRect(x: 0, y: 0, width: 375, height: tableHeight)
+                if inWindow {
+                    window.rootViewController = host
+                    window.isHidden = false
+                }
+                host.view.frame = window.bounds
                 let tableView = UITableView(frame: CGRect(x: 0, y: 0, width: 375, height: tableHeight), style: .grouped)
                 host.view.addSubview(tableView)
+                tableView.autoPinEdgesToSuperviewEdges() // as FeedViewController pins its table
+                host.view.layoutIfNeeded()
                 let header = UIView(frame: CGRect(x: 0, y: 0, width: 375, height: 110))
                 header.autoSetDimension(.height, toSize: 110) // survives sizeHeaderToFit, as FeedTableViewHeader does
                 tableView.tableHeaderView = header
@@ -335,7 +347,7 @@ class FeedEmptyStateSpec: QuickSpec {
                 let manager = FeedListManager(repository: MockRepository(), navigator: navigator, tableView: tableView,
                                               delegate: delegate, pageSize: 20, analytics: CompletionFakeAnalytics(),
                                               showsEmptyStateRow: showsEmptyStateRow)
-                return ListHarness(manager: manager, tableView: tableView, delegateSpy: delegate)
+                return ListHarness(manager: manager, tableView: tableView, delegateSpy: delegate, window: window, host: host)
             }
 
             it("Feed: one row filling the visible area below the header, no background empty view") {
@@ -433,10 +445,6 @@ class FeedEmptyStateSpec: QuickSpec {
             it("round 6 (L7): a reload while the refresh spinner is showing does not shorten the row") {
                 let harness = makeManager(showsEmptyStateRow: true, tableHeight: 800)
                 let tableView = harness.tableView
-                let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 375, height: 800))
-                window.rootViewController = harness.delegateSpy.presenter
-                window.isHidden = false
-                defer { window.isHidden = true }
                 harness.manager.refreshItems()
                 expect(tableView.numberOfSections).toEventually(equal(1))
                 tableView.refreshControl?.beginRefreshing()
@@ -449,37 +457,51 @@ class FeedEmptyStateSpec: QuickSpec {
                 tableView.refreshControl?.endRefreshing()
             }
 
-            it("round 6 (L1): a Dynamic Type change re-measures the space and resizes the row without a full reload") {
+            it("round 7 (M4): a text-size change resizes the row through the screen's layout pass") {
                 let harness = makeManager(showsEmptyStateRow: true)
                 let tableView = harness.tableView
+                // A header sized by its constraints, as FeedTableViewHeader is via sizeHeaderToFit.
+                let header = UIView(frame: CGRect(x: 0, y: 0, width: 375, height: 110))
+                let headerHeight = header.heightAnchor.constraint(equalToConstant: 110)
+                headerHeight.isActive = true
+                tableView.tableHeaderView = header
+                harness.host.onLayout = { harness.manager.viewDidLayoutSubviews() }
                 harness.manager.refreshItems()
                 expect(tableView.numberOfSections).toEventually(equal(1))
+                harness.host.view.layoutIfNeeded()
                 expect(tableView.rectForRow(at: IndexPath(row: 0, section: 0)).height).to(beCloseTo(490, within: 0.5))
-                // The header grows with the text size (as FeedTableViewHeader's labels do); no reloadData follows.
-                tableView.tableHeaderView = UIView(frame: CGRect(x: 0, y: 0, width: 375, height: 150))
+                // Larger text grows the header's content; the system then posts the content-size notification.
+                headerHeight.constant = 150
                 NotificationCenter.default.post(name: NSNotification.Name.UIContentSizeCategoryDidChange, object: nil)
-                tableView.layoutIfNeeded()
-                expect(tableView.rectForRow(at: IndexPath(row: 0, section: 0)).height).to(beCloseTo(450, within: 0.5))
+                // The layout pass it schedules resizes the header and re-measures the row.
+                expect(tableView.rectForRow(at: IndexPath(row: 0, section: 0)).height).toEventually(beCloseTo(450, within: 0.5))
+                expect(tableView.tableHeaderView?.frame.height).to(beCloseTo(150, within: 0.5))
             }
 
-            it("round 6 (L6): with a floating action button the element centres above it, alone and under the widget") {
-                let harness = makeManager(showsEmptyStateRow: true)
+            it("round 7 (M3): off-window nothing is laid out or measured; the layout pass on return measures") {
+                let harness = makeManager(showsEmptyStateRow: true, inWindow: false)
                 let tableView = harness.tableView
-                // As BaseViewController: a 56 pt button 16 pt above the bottom (no safe area in the harness).
-                let fab = UIView(frame: CGRect(x: 375 - 16 - 56, y: 600 - 16 - 56, width: 56, height: 56))
-                harness.delegateSpy.presenter.view.addSubview(fab)
-                harness.delegateSpy.floatingActionButton = fab
                 harness.manager.refreshItems()
                 expect(tableView.numberOfSections).toEventually(equal(1))
-                tableView.layoutIfNeeded()
-                // Ends 16 pt above the button's top (528 - 16 = 512), below the 110 pt header.
-                expect(tableView.rectForRow(at: IndexPath(row: 0, section: 0)).maxY).to(beCloseTo(512, within: 0.5))
+                harness.manager.updateKpiState(.loaded([kpiWidget()])) // e.g. the KPI answer lands on another tab
+                expect(tableView.numberOfSections).to(equal(2))
+                // No KPI cell built (subviews, not visibleCells, which would itself lay the table out).
+                expect(tableView.subviews.contains { $0 is KpiWidgetTableViewCell }).to(beFalse())
+                harness.window.rootViewController = harness.host
+                harness.window.isHidden = false
+                harness.manager.viewDidLayoutSubviews() // FeedViewController's layout pass when the tab returns
+                expect(tableView.rectForRow(at: IndexPath(row: 0, section: 1)).maxY).to(beCloseTo(600, within: 0.5))
+            }
+
+            it("round 7: the floating action button is ignored, the row still ends at the visible bottom") {
+                let harness = makeManager(showsEmptyStateRow: true)
+                let tableView = harness.tableView
+                // As BaseViewController: a 56 pt button 16 pt above the bottom.
+                harness.host.view.addSubview(UIView(frame: CGRect(x: 375 - 16 - 56, y: 600 - 16 - 56, width: 56, height: 56)))
+                harness.manager.refreshItems()
+                expect(tableView.numberOfSections).toEventually(equal(1))
+                expect(tableView.rectForRow(at: IndexPath(row: 0, section: 0)).maxY).to(beCloseTo(600, within: 0.5))
                 harness.manager.updateKpiState(.loaded([kpiWidget()]))
-                tableView.layoutIfNeeded()
-                expect(tableView.rectForRow(at: IndexPath(row: 0, section: 1)).maxY).to(beCloseTo(512, within: 0.5))
-                // A hidden button no longer reserves space.
-                fab.isHidden = true
-                harness.manager.viewDidLayoutSubviews()
                 expect(tableView.rectForRow(at: IndexPath(row: 0, section: 1)).maxY).to(beCloseTo(600, within: 0.5))
             }
 
@@ -685,11 +707,21 @@ private struct ListHarness {
     let manager: FeedListManager
     let tableView: UITableView
     let delegateSpy: EmptyDelegate
+    let window: UIWindow
+    let host: LayoutForwardingHost
+}
+
+/// Forwards its layout pass, as FeedViewController.viewDidLayoutSubviews forwards to the list manager.
+private final class LayoutForwardingHost: UIViewController {
+    var onLayout: (() -> Void)?
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        self.onLayout?()
+    }
 }
 
 private final class EmptyDelegate: FeedListManagerDelegate {
     let presenter: UIViewController
-    var floatingActionButton: UIView?
     private(set) var emptyListCalls: [Bool] = []
     init(presenter: UIViewController) { self.presenter = presenter }
     func handleEmptyList(show: Bool) { self.emptyListCalls.append(show) }
