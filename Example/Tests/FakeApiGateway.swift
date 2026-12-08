@@ -55,6 +55,12 @@ final class FakeApiGateway: ApiGateway {
     /// FUAM-4535: `.sendUserTimeZone` fails with this error when set, else answers with the minimal user document.
     var userTimeZoneError: Error?
 
+    /// FUAM-4568: task-result, survey-result and skip sends fail with this error when set, else succeed.
+    var taskSendError: Error?
+
+    /// FUAM-4568: JSON:API document `.getTask` answers with.
+    var taskDocument: Data?
+
     /// FUAM-4535: ordered log of the timezone PATCH ("patch_time_zone") and widget GET ("get_kpi_widgets") calls.
     private(set) var requestLog: [String] = []
 
@@ -96,6 +102,20 @@ final class FakeApiGateway: ApiGateway {
                 return .error(FakeApiError.scriptedFailure)
             }
             return .just(note)
+        case .getTask:
+            guard let document = self.taskDocument else { return .error(FakeApiError.scriptedFailure) }
+            return Single.just(Response(statusCode: 200, data: document))
+                .mapCodableJSONAPI(includeList: T.includeList, keyPath: T.keyPath)
+        case .getUserSettings:
+            // FUAM-4568: baseline set, so the menstrual "No" path skips the inline onboarding.
+            let document = Data(#"{"data": {"id": "s1", "type": "user_setting", "attributes": {"menstrual_had_period_3mo": "yes"}}}"#.utf8)
+            return Single.just(Response(statusCode: 200, data: document))
+                .mapCodableJSONAPI(includeList: T.includeList, keyPath: T.keyPath)
+        case .sendDiaryNoteMenstrual:
+            // FUAM-4568: the menstrual diary note the pinned-card acknowledgement follows.
+            self.requestLog.append("sendDiaryNoteMenstrual")
+            guard let note = self.postDiaryNoteResult as? T else { return .error(FakeApiError.scriptedFailure) }
+            return .just(note)
         case .sendUserTimeZone(let timeZoneIdentifier):
             self.requestLog.append("patch_time_zone")
             if let error = self.userTimeZoneError { return .error(error) }
@@ -130,6 +150,11 @@ final class FakeApiGateway: ApiGateway {
                     return .error(error)
                 }
             }
+        case .sendTaskResultData, .sendSurveyTaskResultData, .sendSkipTask:
+            // FUAM-4568: completion and skip sends.
+            self.requestLog.append(String(describing: request.serviceRequest).components(separatedBy: "(").first ?? "")
+            if let error = self.taskSendError { return .error(error) }
+            return .just(())
         default:
             fatalError("FakeApiGateway: unexpected void send for \(request.serviceRequest)")
         }
@@ -165,6 +190,12 @@ final class FakeApiGateway: ApiGateway {
             .mapCodableJSONAPI(includeList: T.includeList, keyPath: T.keyPath)
     }
     func send<T: PlainDecodable, E: Mappable>(request: ApiRequest, errorType: E.Type) -> Single<T> {
-        fatalError("FakeApiGateway: unexpected PlainDecodable send for \(request.serviceRequest)")
+        // FUAM-4568: the quick-activity send; the repository tolerates an empty success body.
+        guard case .sendTaskResultData = request.serviceRequest else {
+            fatalError("FakeApiGateway: unexpected PlainDecodable send for \(request.serviceRequest)")
+        }
+        self.requestLog.append("sendTaskResultData")
+        if let error = self.taskSendError { return .error(error) }
+        return .error(ApiError.cannotParseData(pathUrl: "", request: request, statusCode: 200, responseBody: ""))
     }
 }

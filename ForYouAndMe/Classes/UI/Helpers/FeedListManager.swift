@@ -232,6 +232,7 @@ class FeedListManager: NSObject {
     
     // MARK: SABA gating + testing override
     private let isInfiniteScrollEnabled: Bool
+    private let showsEmptyStateRow: Bool
     private let forceSabaFooterForTesting: Bool
     private var isSabaEffective: Bool {
         // NOTE: enable SABA behavior when real SABA or when testing override is on
@@ -268,9 +269,50 @@ class FeedListManager: NSObject {
     // Use visible content when present
     private var sections: [FeedListSection] {
         // NOTE: Avoid lazy-var “mutating getter” issue by binding to var
-        if var v = self.visibleContent { return v.sections }
-        if var c = self.content { return c.sections }
-        return []
+        let sections: [FeedListSection]
+        if var v = self.visibleContent { sections = v.sections } else if var c = self.content { sections = c.sections } else { return [] }
+        // FUAM-4568: on the Feed the empty element is a row, so tall content scrolls instead of being clipped.
+        if sections.isEmpty, self.showsEmptyStateRow { return [EmptyFeedSection()] }
+        return sections
+    }
+    
+    /// FUAM-4568: the empty element's row fills the visible space below what precedes it (the table header when
+    /// alone, the KPI widget otherwise) and above the tab bar, so the element centres there; the floating action
+    /// button is ignored (Jules, 2026-12-08). Taller content grows the row and scrolls. Read by cellForRow,
+    /// measured after layout by `refreshEmptyStateMinimumHeight`.
+    private var emptyStateMinimumHeight: CGFloat = 0
+    
+    private var emptyStateIndexPath: IndexPath? {
+        return self.sections.firstIndex { $0 is EmptyFeedSection }.map { IndexPath(row: 0, section: $0) }
+    }
+    
+    /// Re-measures after layout and resizes only the empty row when the value changed. Skipped while the
+    /// table is out of the window (another tab selected; `viewDidLayoutSubviews` re-measures on return) or a
+    /// row above the element is off screen: laying it out would size, and start the play-once gauge of, a
+    /// KPI cell nobody sees.
+    private func refreshEmptyStateMinimumHeight() {
+        guard self.showsEmptyStateRow, self.tableView.window != nil, let indexPath = self.emptyStateIndexPath else { return }
+        let tableView = self.tableView
+        tableView.layoutIfNeeded()
+        let visibleRows = Set(tableView.indexPathsForVisibleRows ?? [])
+        let rowsAbove = (0..<indexPath.section).flatMap { section in
+            (0..<tableView.numberOfRows(inSection: section)).map { IndexPath(row: $0, section: section) }
+        }
+        guard rowsAbove.allSatisfy(visibleRows.contains) else { return }
+        // The row's top (its section header is zero-height). Not `rectForRow`, which would size this very row.
+        let top = indexPath.section == 0 ? tableView.rectForHeader(inSection: 0).maxY
+            : tableView.rectForFooter(inSection: indexPath.section - 1).maxY
+        // No top inset: with `contentInsetAdjustmentBehavior = .never` the only one is the pull-to-refresh
+        // spinner's, which UIRefreshControl writes into `contentInset.top` itself (60 pt while refreshing) and
+        // removes with an animation, so reading it would shorten the row around every pull.
+        let bottom = tableView.bounds.height - tableView.contentInset.bottom - tableView.safeAreaInsets.bottom
+        let value = max(0, bottom - top - (tableView.tableFooterView?.frame.height ?? 0))
+        guard abs(value - self.emptyStateMinimumHeight) > 0.5 else { return }
+        self.emptyStateMinimumHeight = value
+        // Resize the row in place: `reloadRows` would leave the replaced cell on screen for a frame.
+        guard let cell = tableView.cellForRow(at: indexPath) as? FeedEmptyTableViewCell else { return }
+        cell.update(minimumHeight: value)
+        UIView.performWithoutAnimation { tableView.performBatchUpdates(nil) }
     }
     
 //    private var sections: [FeedListSection] { return self.content?.sections ?? [] }
@@ -297,7 +339,8 @@ class FeedListManager: NSObject {
          isInfiniteScrollEnabled: Bool = true,
          forceSabaFooterForTesting: Bool = false,
          kpiWidgetStore: KpiWidgetStore? = nil,
-         analytics: AnalyticsService? = nil) {
+         analytics: AnalyticsService? = nil,
+         showsEmptyStateRow: Bool = false) {
         
         self.repository = repository
         self.kpiWidgetStore = kpiWidgetStore
@@ -307,6 +350,7 @@ class FeedListManager: NSObject {
         self.analytics = analytics ?? Services.shared.analytics
         self.delegate = delegate
         self.isInfiniteScrollEnabled = isInfiniteScrollEnabled
+        self.showsEmptyStateRow = showsEmptyStateRow
         self.forceSabaFooterForTesting = forceSabaFooterForTesting
         self.pageSize = {
             if let pageSize = pageSize {
@@ -350,6 +394,11 @@ class FeedListManager: NSObject {
                                                selector: #selector(self.applicationWillEnterForeground),
                                                name: UIApplication.willEnterForegroundNotification,
                                                object: nil)
+        // FUAM-4568: Dynamic Type resizes the header, the KPI rows and the empty element without a reload.
+        NotificationCenter.default.addObserver(self,
+                                               selector: #selector(self.contentSizeCategoryDidChange),
+                                               name: UIContentSizeCategory.didChangeNotification,
+                                               object: nil)
         
         // Error View
         delegate.presenter.view.addSubview(self.errorView)
@@ -391,6 +440,7 @@ class FeedListManager: NSObject {
         // Never show the background empty view and the EmptyFeedSection row together.
         self.delegate?.handleEmptyList(show: self.sections.isEmpty)
         self.tableView.reloadData()
+        self.refreshEmptyStateMinimumHeight()
     }
     
     public func viewDidLayoutSubviews() {
@@ -399,6 +449,7 @@ class FeedListManager: NSObject {
         if let footer = self.footerContainer, self.isSabaEffective {
             self.setTableFooterView(footer)
         }
+        self.refreshEmptyStateMinimumHeight()
     }
     
     // MARK: - Private Methods
@@ -490,6 +541,7 @@ class FeedListManager: NSObject {
         self.tableView.reloadData()
         self.tableView.sizeHeaderToFit()
         self.goToTop()
+        self.refreshEmptyStateMinimumHeight()
     }
     
     private func handleFetchEnd() {
@@ -760,6 +812,13 @@ class FeedListManager: NSObject {
         self.reloadItems()
     }
     
+    @objc private func contentSizeCategoryDidChange() {
+        // Leave it to the screen's next layout pass (viewDidLayoutSubviews: reload, header resize, re-measure),
+        // which runs after every view has applied the new text size.
+        guard self.showsEmptyStateRow else { return }
+        self.delegate?.presenter.view.setNeedsLayout()
+    }
+    
     @objc private func applicationWillEnterForeground() {
         // FUAM-3990: refresh only if this screen is currently on screen (non-selected
         // tabs have their view out of the window hierarchy). If a request is already
@@ -858,6 +917,8 @@ extension FeedListManager: UITableViewDataSource {
                 assertionFailure("FeedEmptyTableViewCell not registered")
                 return UITableViewCell()
             }
+            cell.display(state: FeedEmptyState(hasActiveCompletion: self.repository.hasActiveFeedCompletion),
+                         minimumHeight: self.emptyStateMinimumHeight)
             return cell
         } else if let quickActivitySection = section as? QuickActivitySection {
             
@@ -1009,6 +1070,12 @@ extension FeedListManager: UITableViewDelegate {
         }
         cell.display(text: sectionText)
         return cell
+    }
+    
+    func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
+        // FUAM-4568: no grouped-style gap above the empty element (it has no header text), so its row's top, and
+        // the visible space it centres in, are exact rather than an estimated header height.
+        return self.sections[section] is EmptyFeedSection ? CGFloat.leastNormalMagnitude : UITableView.automaticDimension
     }
     
     func tableView(_ tableView: UITableView, viewForFooterInSection section: Int) -> UIView? {

@@ -32,14 +32,16 @@ class CamcogSectionCoordinator: NSObject, PagedActivitySectionCoordinator {
     
     init(withTask task: Feed,
          activity: Activity,
-         completionCallback: @escaping NotificationCallback) {
+         completionCallback: @escaping NotificationCallback,
+         navigator: AppNavigator = Services.shared.navigator,
+         repository: Repository = Services.shared.repository) {
         self.taskIdentifier = task.id
         self.pagedSectionData = activity.pagedSectionData
         self.currentlyRescheduledTimes = task.rescheduledTimes ?? 0
         self.maxRescheduleTimes = activity.rescheduleTimes ?? 0
         self.completionCallback = completionCallback
-        self.navigator = Services.shared.navigator
-        self.repository = Services.shared.repository
+        self.navigator = navigator
+        self.repository = repository
         super.init()
     }
     
@@ -49,6 +51,13 @@ class CamcogSectionCoordinator: NSObject, PagedActivitySectionCoordinator {
     
     // MARK: - Public Methods
     
+    /// The backend completed the task inside the web view; no task-result send runs for Camcog, so the
+    /// empty-Feed completion record (FUAM-4568) is written here.
+    func handleTaskCompleted() {
+        self.repository.recordFeedTaskCompletion(taskId: self.taskIdentifier)
+        self.showSuccessPage()
+    }
+    
     private func getCamCogViewController() -> UIViewController {
         
         let url = URL(string: "\(Constants.Network.BaseUrl)/camcog/tasks/\(self.taskIdentifier)")!
@@ -56,7 +65,7 @@ class CamcogSectionCoordinator: NSObject, PagedActivitySectionCoordinator {
                                              url: url,
                                              allowBackwardNavigation: false,
                                              onSuccessCallback: { [weak self] _ in
-                                                self?.showSuccessPage()
+                                                self?.handleTaskCompleted()
                                              }, onFailureCallback: { [weak self] _ in
                                                 self?.completionCallback()
                                              })
