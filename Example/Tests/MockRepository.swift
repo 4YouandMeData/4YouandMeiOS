@@ -65,6 +65,9 @@ final class MockRepository: Repository {
     var currentUserPhase: UserPhase? = nil
     var phaseNames: [String] = []
     var currentUser: User? = nil
+    var hasActiveFeedCompletion: Bool = false
+    private(set) var recordedFeedTaskCompletions: [String] = []
+    func recordFeedTaskCompletion(taskId: String) { recordedFeedTaskCompletions.append(taskId) }
 
     func logOut() {}
     func submitPhoneNumber(phoneNumber: String) -> Single<()> { .never() }
